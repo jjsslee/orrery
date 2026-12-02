@@ -53,6 +53,7 @@ export function sourceFromQuery(q: Record<string, unknown>): CredentialSourceSpe
 function detectMethod(config: Record<string, string> | undefined, creds: Record<string, string> | undefined): string {
   if (creds?.aws_access_key_id) return creds.aws_session_token ? 'static (session)' : 'static';
   if (config?.sso_session || config?.sso_start_url) return 'sso';
+  if (config?.login_session) return 'login';
   if (config?.role_arn) return 'assume-role';
   if (config?.credential_process) return 'process';
   if (config?.aws_access_key_id) return 'static';

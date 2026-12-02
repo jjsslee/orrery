@@ -486,6 +486,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "브라우저에서 로그인": "Sign in in browser",
   "액세스 키": "Access key",
   "세션 키": "Session key",
+  "콘솔 로그인": "Console sign-in",
   "역할 전환": "Assume role",
   "외부 프로세스": "External process",
   "웹 자격": "Web identity",

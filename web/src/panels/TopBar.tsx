@@ -7,7 +7,7 @@ import { Dropdown } from '../components/Dropdown';
 import { BrandMark } from '../components/Brand';
 import { fmtRelative, maskAccount } from '../components/format';
 
-const METHOD_LABEL: Record<string, string> = { static: '액세스 키', 'static (session)': '세션 키', sso: 'SSO', 'assume-role': '역할 전환', process: '외부 프로세스', 'web-identity': '웹 자격', unknown: '설정 없음' };
+const METHOD_LABEL: Record<string, string> = { static: '액세스 키', 'static (session)': '세션 키', sso: 'SSO', login: '콘솔 로그인', 'assume-role': '역할 전환', process: '외부 프로세스', 'web-identity': '웹 자격', unknown: '설정 없음' };
 
 export function TopBar({ filtersOpen = false, onToggleFilters }: { filtersOpen?: boolean; onToggleFilters?: () => void }) {
   const language = useLanguage();

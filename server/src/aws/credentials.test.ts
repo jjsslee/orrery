@@ -25,3 +25,11 @@ test('profiles and credentials added after startup are picked up without a resta
   assert.equal(await defaultRegionFor({ kind: 'profile', profile: 'late' }), 'ap-northeast-2');
   assert.equal((await resolveCredentials({ kind: 'profile', profile: 'late' })()).accessKeyId, 'AKIAEXAMPLE');
 });
+
+// `aws login` writes only login_session to the profile; it must not read as unconfigured.
+test('aws login profiles are recognised as console sign-in', async () => {
+  writeFileSync(configFile, '[profile console]\nlogin_session = arn:aws:iam::000000000000:user/example\nregion = ap-northeast-2\n');
+  writeFileSync(credentialsFile, '');
+
+  assert.deepEqual((await listProfiles()).map((p) => [p.name, p.method]), [['console', 'login']]);
+});

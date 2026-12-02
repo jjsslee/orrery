@@ -52,7 +52,7 @@ Apple Developer ID 서명·공증과 Windows 게시자 서명을 적용하지 �
 
 ## 첫 지도 열기
 
-1. **AWS 프로필을 준비합니다.** 필요한 조회 권한을 부여한 로컬 프로필을 사용하세요. IAM Identity Center/SSO는 [AWS CLI v2 안내](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html)에 따라 설정하고 로그인합니다.
+1. **AWS 프로필을 준비합니다.** 필요한 조회 권한을 부여한 로컬 프로필을 사용하세요. IAM Identity Center/SSO는 [AWS CLI v2 안내](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html)에 따라 설정하고 로그인합니다. `aws login`으로 만든 콘솔 로그인 프로필도 사용할 수 있습니다.
 2. **Orrery에서 프로필과 리전을 선택합니다.** 프로필이 없으면 앱이 설정 방법을 안내합니다. SSO 프로필은 **브라우저에서 로그인**으로 연결할 수 있습니다.
 3. **확인할 자원을 찾습니다.** 이름 검색과 유형·상태·태그 필터로 범위를 좁힌 뒤, 노드를 선택해 상세 정보와 연결을 확인합니다.
 4. **관련 자원을 함께 살펴봅니다.** **모니터링**에서 자원을 선택하고 지원하는 지표와 연결된 경보를 같은 기간으로 비교합니다.
