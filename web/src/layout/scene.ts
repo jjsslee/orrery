@@ -82,7 +82,7 @@ const STATUS_RANK: Record<Status, number> = { unknown: 0, inactive: 1, healthy: 
 
 export const laneId = (c: Category, scope = 'regional') => `lane:${c}:${scope}`;
 const NETWORK_SCOPED = new Set<ResourceType>(['ecs-service', 'ec2-instance', 'autoscaling-group', 'eks-cluster', 'rds-instance', 'rds-cluster', 'elasticache', 'efs', 'security-group', 'load-balancer', 'nat-gateway', 'vpc-endpoint', 'ip-target', 'configuration-target', 'codebuild-project']);
-function scopeOf(n: ResourceNode): string {
+export function scopeOf(n: ResourceNode): string {
   if (!n.parentId && n.props['배치 근거'] === '사용자 VPC 연결 없음') return 'regional';
   if (n.parentId || NETWORK_SCOPED.has(n.type) || n.statusLabel?.includes('조회 실패') || n.statusLabel === '접근 거부') return 'unknown';
   if (n.region === 'global' || ['cloudfront', 'route53-zone', 'iam-role'].includes(n.type)) return 'global';
@@ -107,8 +107,8 @@ function matches(n: ResourceNode, q: string): boolean {
   return false;
 }
 
-export function buildScene(input: SceneInput): Scene {
-  const { graph, overlays, expanded, selectedId } = input;
+export function filterGraph(input: SceneInput) {
+  const { graph, overlays, selectedId } = input;
   const q = input.query.trim().toLowerCase();
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
 
@@ -201,6 +201,12 @@ export function buildScene(input: SceneInput): Scene {
     if (ghosts.has(e.target)) return e.source === selectedId;
     return true;
   });
+  return { byId, visible, edges, ghosts, matched, hiddenMatches };
+}
+
+export function buildScene(input: SceneInput): Scene {
+  const { graph, overlays, expanded, selectedId } = input;
+  const { byId, visible, edges, ghosts, matched, hiddenMatches } = filterGraph(input);
   const connected = new Set<string>();
   for (const e of edges) { connected.add(e.source); connected.add(e.target); }
 

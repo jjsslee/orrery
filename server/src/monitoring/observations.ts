@@ -47,7 +47,7 @@ export function reconcileGraph(next: ResourceGraph, previous?: ResourceGraph): R
   const retained = [...history.values()].filter(e => Date.parse(e.observation?.lastConfirmedAt ?? e.observation?.firstSeenAt ?? '') >= cutoff).slice(-MAX_HISTORY);
   const needed = new Set(retained.flatMap(e => [e.source, e.target]));
   const presentNodes = new Set(next.nodes.map(n => n.id));
-  const historicalNodes = [...new Map([...(previous?.historicalNodes ?? []), ...(previous?.nodes ?? [])].filter(n => needed.has(n.id) && !presentNodes.has(n.id)).map(n => [n.id, {...n, props:{}, refs:undefined, relations:undefined, tags:undefined}])).values()];
+  const historicalNodes = [...new Map([...(previous?.historicalNodes ?? []), ...(previous?.nodes ?? [])].filter(n => needed.has(n.id) && !presentNodes.has(n.id)).map(n => [n.id, {...n, props:{}, refs:undefined, relations:undefined, tags:undefined, wafRules:undefined, wafStages:undefined}])).values()];
   const retainedChanges = [...(previous?.relationshipChanges ?? []), ...changes].filter(c => Date.parse(c.to) >= cutoff);
   const times = [...new Set(retainedChanges.map(c => c.to))].slice(-100);
   const revision = createHash('sha256').update(JSON.stringify([next.source, next.account, next.region, next.collectedAt, [...current.keys()]])).digest('hex').slice(0, 24);

@@ -15,6 +15,9 @@ import { SetupGuide } from './canvas/SetupGuide';
 import { Monitoring } from './views/Monitoring';
 import { Cleanup } from './views/Cleanup';
 import { TypeView } from './views/TypeView';
+import { Security, WafPolicyDialog } from './views/Security';
+import './styles/security.css';
+import './styles/paths.css';
 import { api } from './api/client';
 
 export default function App() {
@@ -29,6 +32,11 @@ export default function App() {
   const setup = useStore((s) => s.setup);
   const idle = useStore((s) => !s.loading.active && !s.loading.error);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [policyId, setPolicyId] = useState<string>();
+  const policy = policyId ? graph?.nodes.find(n => n.id === policyId && n.type === 'waf-acl') : undefined;
+  const hasRail = view === 'topology' || view === 'types';
+  const showInspector = (hasRail || view === 'security') && selectedId && graph?.nodes.some(n => n.id === selectedId);
+  useEffect(() => { if (!policy) setPolicyId(undefined); }, [policy]);
   const closeFilters = () => {
     setFiltersOpen(false);
     document.querySelector<HTMLButtonElement>('.filter-toggle')?.focus();
@@ -78,6 +86,7 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]')) return;
       if (e.key === 'Escape') {
         if (filtersOpen) { e.preventDefault(); closeFilters(); }
         else select(undefined);
@@ -89,32 +98,36 @@ export default function App() {
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
       }
       const editing = e.target instanceof HTMLElement && (e.target.matches('input, textarea, select') || e.target.isContentEditable);
-      if (e.key === '/' && !editing && view !== 'monitoring' && view !== 'cleanup' && view !== 'pipelines') {
+      if (e.key === '/' && !editing && (hasRail || view === 'security')) {
         e.preventDefault();
-        if (window.matchMedia('(max-width: 820px)').matches && !filtersOpen) setFiltersOpen(true);
+        if (hasRail && window.matchMedia('(max-width: 820px)').matches && !filtersOpen) setFiltersOpen(true);
         else document.querySelector<HTMLInputElement>('.search input')?.focus();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [select, filtersOpen, view]);
+  }, [select, filtersOpen, view, hasRail]);
 
   return (
-    <div className={`app ${view === 'cleanup' ? 'cleanup-app' : (view === 'monitoring' || view === 'pipelines') ? 'monitoring-app' : selectedId ? 'has-inspector' : ''} ${filtersOpen ? 'filters-open' : ''}`}>
+    <div className={`app ${view === 'cleanup' ? 'cleanup-app' : (view === 'monitoring' || view === 'pipelines') ? 'monitoring-app' : view === 'security' ? 'security-app' : ''} ${showInspector ? 'has-inspector' : ''} ${filtersOpen ? 'filters-open' : ''}`}>
       <TopBar filtersOpen={filtersOpen} onToggleFilters={() => filtersOpen ? closeFilters() : setFiltersOpen(true)} />
-      {view !== 'monitoring' && view !== 'cleanup' && view !== 'pipelines' && <>
+      {hasRail && <>
         {filtersOpen && <button type="button" className="rail-backdrop" aria-label={uiText("필터 닫기")} tabIndex={-1} onClick={closeFilters} />}
         <Rail onClose={closeFilters} />
       </>}
-      <main className="stage" aria-label={view === 'pipelines' ? 'CodePipeline' : view === 'cleanup' ? uiText('정리 후보') : view === 'monitoring' ? uiText('모니터링') : view === 'topology' ? uiText('토폴로지') : uiText('유형별 보기')}>
+      <main className="stage" aria-label={view === 'security' ? uiText('보안 현황') : view === 'pipelines' ? 'CodePipeline' : view === 'cleanup' ? uiText('정리 후보') : view === 'monitoring' ? uiText('모니터링') : view === 'topology' ? uiText('토폴로지') : uiText('유형별 보기')}>
         {view === 'pipelines' ? <Pipelines /> : view === 'monitoring' ? <Monitoring /> : <>
-        {view === 'cleanup' ? <Cleanup /> : view === 'topology' ? (graph ? <Topology /> : null) : <TypeView />}
+        {view === 'security' && graph && <Security graph={graph} openPolicy={setPolicyId} />}
+        {view === 'cleanup' && <Cleanup />}
+        {view === 'topology' && graph && <Topology openPolicy={setPolicyId} />}
+        {view === 'types' && <TypeView />}
         <LoadOverlay />
         {setup === 'needed' && <SetupGuide />}
         {setup === 'done' && !graph && idle && (region ? <div className="empty">{uiText("프로필을 선택하면 수집을 시작합니다.")}</div> : <RegionPrompt />)}
         </>}
       </main>
-      {view !== 'monitoring' && view !== 'cleanup' && view !== 'pipelines' && selectedId && <Inspector />}
+      {showInspector && <Inspector openPolicy={setPolicyId} />}
+      {policy && graph && <WafPolicyDialog graph={graph} acl={policy} close={() => setPolicyId(undefined)} />}
     </div>
   );
 }

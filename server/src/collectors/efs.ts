@@ -48,7 +48,7 @@ async function run(ctx: CollectorContext) {
           크기: fmtBytes(fs.SizeInBytes?.Value),
           '성능 모드': fs.PerformanceMode ?? null,
           '처리량 모드': fs.ThroughputMode ?? null,
-          암호화: Boolean(fs.Encrypted),
+          암호화: fs.Encrypted ?? null,
           '마운트 타깃': fs.NumberOfMountTargets ?? targets.length,
           '단일 AZ': fs.AvailabilityZoneName ?? null,
           생성: iso(fs.CreationTime),

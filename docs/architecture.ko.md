@@ -33,7 +33,7 @@ server/   Fastify API
   src/metrics/      CloudWatch GetMetricData 카탈로그와 트래픽 정규화
 web/      React 19 + Vite
   src/layout/       필터·집계·포커스를 적용한 장면(scene) 구성, ELK 레이아웃(워커)
-  src/canvas/       React Flow 토폴로지 (플레이트·자원·집계 노드, 애니메이션 엣지)
+  src/canvas/       경로·입체 보기(SVG)와 전체 지도(React Flow)
   src/views/        유형별 보기
   src/panels/       상단바, 필터 레일, 인스펙터
 desktop/  Electron 메인 프로세스 (서버 실행, 창, 메뉴, 외부 링크)
@@ -58,7 +58,8 @@ scripts/  package.mjs: Windows·macOS 데스크톱 앱 빌드
 - OpenSearch Serverless: 컬렉션 유형·상태·엔드포인트·태그·KMS 참조를 수집합니다. 네트워크·데이터 접근 정책과 VPC Endpoint 구성을 조회해 관계를 표시합니다. 정책 구성을 실제 통신 성공·종합 권한 판정으로 해석하지 않으며 인덱스 데이터는 조회하지 않습니다.
 - Transit Gateway: 게이트웨이와 `available` 상태의 VPC attachment를 연결합니다. 라우트 테이블 전파·경로 또는 다른 계정의 VPC를 추론하지 않습니다.
 - Cloud Map: namespace·service를 별도 노드로 표시하고 namespace–service, Route 53 hosted zone, ECS service registry/Service Connect의 ARN 참조를 연결합니다. 등록 인스턴스의 EC2·IP·CNAME 참조를 조회합니다. 이것만으로 대상의 실제 건강 상태를 판정하지 않습니다.
-- WAF: 선택 리전의 Web ACL과 CloudFront용 글로벌 Web ACL을 별도로 수집합니다. ALB·REST API stage·AppSync의 연결 및 CloudFront의 Web ACL 참조를 연결합니다. 규칙 본문은 저장하지 않습니다.
+- WAF는 선택 리전과 CloudFront용 글로벌 Web ACL을 구분합니다. 기존 `GetWebACL` 응답의 `Rules`에서 이름·우선순위·조건 요약·동작 및 그룹별 동작 변경을 추출합니다. 일치 문자열, 정규식 원문, 헤더 값과 사용자 정의 응답은 저장하지 않습니다. REST API는 `GetStages`의 스테이지 이름과 Web ACL ARN을 보존합니다. 두 요약은 현재 구성 캐시에만 포함하며 과거 관계 설명용 노드에서 제거합니다.
+- 보안 화면은 `waf:associations:<유형>` 단위로 모든 리전 Web ACL의 연결 목록 조회가 완료됐는지 확인합니다. ALB·REST API·AppSync의 직접 연결이 없고 해당 조회가 불완전하면 미확인으로 표시합니다. CloudFront는 배포의 WAF 설정을 사용합니다. 읽기 전용 SDK 호출과 권한 목록은 기존과 같습니다.
 - ACM: 선택 리전과 CloudFront 인증서 리전(`us-east-1`, 중복 조회 제외)의 인증서를 수집합니다. 만료/폐기/실패는 위험, 만료 30일 이내는 주의로 표시합니다. CloudFront와 ELB listener의 기본 인증서 연결을 표시하며 추가 SNI 인증서는 조회하지 않습니다.
 
 WAF 글로벌 조회는 `us-east-1`을 사용합니다. 다른 파티션의 글로벌 서비스 리전은 지원하지 않습니다. 새 유형은 지도·검색·상세 및 관련 자원에서 사용할 수 있지만 CloudWatch 지표는 아직 지원하지 않습니다. Cloud Map·WAF는 구성 조회 성공만으로 건강 상태를 단정하지 않습니다. 상세 조회가 실패한 자원은 목록에서 확인한 정보를 유지하고 `상세 미수집`으로 표시합니다. 태그·관계 조회 오류는 서버 로그에 남기며 확인하지 못한 연결은 추가하지 않습니다.

@@ -1,6 +1,7 @@
+import { COLLECTION_TIMEOUT_MS, MAX_COLLECTION_CALLS } from '@orrery/shared';
 import type { ClientFactory } from './clients.ts';
 /** Per collection wrapper: never modifies a shared session client or its guard. */
-export function readBudget(clients: ClientFactory, maxCalls = 1000, timeoutMs = 120_000) {
+export function readBudget(clients: ClientFactory, maxCalls = MAX_COLLECTION_CALLS, timeoutMs = COLLECTION_TIMEOUT_MS) {
   const controller = new AbortController();
   const deadline = Date.now() + timeoutMs;
   let calls = 0;

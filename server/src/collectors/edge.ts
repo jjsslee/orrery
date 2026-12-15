@@ -113,14 +113,14 @@ async function cloudfront(ctx: CollectorContext, nodes: ResourceNode[], cleanup:
       props: {
         도메인: d.DomainName ?? null,
         상태: d.Status ?? null,
-        활성화: Boolean(d.Enabled),
+        활성화: d.Enabled ?? null,
         '대체 도메인': aliases.join(', ') || null,
         '오리진 수': origins.length,
         '기본 오리진': defaultOrigin,
         '가격 클래스': d.PriceClass ?? null,
         '마지막 수정': iso(d.LastModifiedTime),
         'HTTP 버전': d.HttpVersion ?? null,
-        WAF: Boolean(d.WebACLId),
+        WAF: d.WebACLId == null ? null : Boolean(d.WebACLId),
         설명: d.Comment || null,
       },
       tags: d.ARN ? tagsByArn.get(d.ARN) : undefined,
@@ -143,6 +143,10 @@ async function apiGatewayV1(ctx: CollectorContext, nodes: ResourceNode[], edges:
         attempt(ctx, `apigw stages ${api.name}`, () => apigw.send(new GetStagesCommand({ restApiId: id }))),
         attempt(ctx, `apigw resources ${api.name}`, () => collect(paginateGetResources({ client: apigw }, { restApiId: id, embed: ['methods'], limit: 500 }), (p) => p.items)),
       ]);
+      const wafStages = stages?.item?.flatMap(s => s.stageName ? [{ name: s.stageName, webAclArn: s.webAclArn }] : []);
+      for (const arn of new Set(wafStages?.map(s => s.webAclArn))) {
+        if (arn) edges.push(edge('attached', apiNodeId, nid('waf-acl', arn)));
+      }
       const refs = new Set<string>();
       const lambdaRoutes = new Map<string, string[]>();
       const kinds: Record<string, number> = {};
@@ -183,6 +187,7 @@ async function apiGatewayV1(ctx: CollectorContext, nodes: ResourceNode[], edges:
         region: ctx.region,
         status: !stages ? 'unknown' : stages.item?.length ? 'healthy' : 'warning',
         statusLabel: !stages ? '스테이지 조회 실패' : stages.item?.length ? `스테이지 ${stages.item.length}개` : '배포된 스테이지 없음',
+        wafStages,
         props: {
           유형: 'REST',
           엔드포인트: `${id}.execute-api.${ctx.region}.amazonaws.com`,

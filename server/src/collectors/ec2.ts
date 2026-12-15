@@ -23,7 +23,7 @@ import { attempt, collect, errMsg, roleNameFromArn } from './util.ts';
 
 import { observeCleanup } from '../cleanup/observe.ts';
 
-interface VolumeSummary { count: number; gib: number; types: Set<string>; encrypted: number }
+interface VolumeSummary { count: number; gib: number; types: Set<string>; encrypted: number; unencrypted?: string[] }
 
 export function splitVolumes(volumes: Volume[]): { byInstance: Map<string, VolumeSummary>; detached: Volume[] } {
   const byInstance = new Map<string, VolumeSummary>();
@@ -35,11 +35,12 @@ export function splitVolumes(volumes: Volume[]): { byInstance: Map<string, Volum
     }
     for (const a of v.Attachments) {
       if (!a.InstanceId || a.State !== 'attached') continue;
-      const cur = byInstance.get(a.InstanceId) ?? { count: 0, gib: 0, types: new Set<string>(), encrypted: 0 };
+      const cur: VolumeSummary = byInstance.get(a.InstanceId) ?? { count: 0, gib: 0, types: new Set<string>(), encrypted: 0, unencrypted: [] };
       cur.count += 1;
       cur.gib += v.Size ?? 0;
       if (v.VolumeType) cur.types.add(v.VolumeType);
       if (v.Encrypted) cur.encrypted += 1;
+      if (v.Encrypted === false) cur.unencrypted?.push(v.VolumeId ?? '—');
       byInstance.set(a.InstanceId, cur);
     }
   }
@@ -48,7 +49,8 @@ export function splitVolumes(volumes: Volume[]): { byInstance: Map<string, Volum
 
 /** "2개, 100 GiB (gp3, 암호화)" */
 export function volumeLabel(s: VolumeSummary): string {
-  const enc = s.encrypted === s.count ? '암호화' : s.encrypted === 0 ? '미암호화' : `암호화 ${s.encrypted}/${s.count}`;
+  const enc = s.unencrypted && s.encrypted + s.unencrypted.length < s.count ? '암호화 미확인'
+    : s.encrypted === s.count ? '암호화' : s.encrypted === 0 ? '미암호화' : `암호화 ${s.encrypted}/${s.count}`;
   return `${s.count}개, ${s.gib} GiB (${[...s.types].sort().concat(enc).join(', ')})`;
 }
 
@@ -74,7 +76,7 @@ export function volumeNode(id: string, v: Volume, region: string, account: strin
       IOPS: v.Iops ?? null,
       처리량: v.Throughput != null ? `${v.Throughput} MiB/s` : null,
       가용영역: v.AvailabilityZone ?? null,
-      암호화: Boolean(v.Encrypted),
+      암호화: v.Encrypted ?? null,
       '원본 스냅샷': v.SnapshotId || null,
       생성: iso(v.CreateTime),
     },
@@ -167,6 +169,8 @@ async function run(ctx: CollectorContext) {
         플랫폼: i.PlatformDetails ?? i.Platform ?? null,
         '시작 시각': iso(i.LaunchTime),
         볼륨: vol ? volumeLabel(vol) : null,
+        '연결 EBS 암호화': vol?.unencrypted?.length ? false : vol && vol.encrypted === vol.count ? true : null,
+        '미암호화 EBS': vol?.unencrypted?.join(', ') || null,
         'IAM 프로파일': profileName ?? null,
         '상태 검사': h ? `${h.system ?? '-'} / ${h.instance ?? '-'}` : null,
         아키텍처: i.Architecture ?? null,

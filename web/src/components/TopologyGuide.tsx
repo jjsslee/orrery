@@ -13,6 +13,10 @@ export function TopologyGuide() {
     <dialog ref={dialog} className="topology-guide" aria-labelledby="topology-guide-title" onKeyDown={(event) => event.stopPropagation()} onClick={(event) => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
       <div className="guide-content">
         <header className="guide-header"><div><h2 id="topology-guide-title">{uiText("도식 가이드")}</h2><p>{uiText("자원과 연결 관계를 읽는 방법")}</p></div><button type="button" className="icon-btn" autoFocus aria-label={uiText("도식 가이드 닫기")} onClick={() => dialog.current?.close()}><X size={18} /></button></header>
+        <section><h3>{uiText("지도 보기 방식")}</h3>
+          <p>{uiText('경로 보기에서 시작 자원과 경로를 선택하세요. 입체 보기로 바꾸면 같은 경로를 VPC·리전·글로벌 위치와 함께 볼 수 있습니다. WAF 배지를 누르면 연결된 정책이 열립니다.')}</p>
+          <p>{uiText('같은 대상이 경로마다 반복될 수 있습니다. 경로는 최대 5단계, 60개 자원까지 표시합니다. 모든 관계와 활동은 전체 지도에서 확인하세요.')}</p>
+        </section>
         <section><h3>{uiText("선은 자원 사이의 관계입니다")}</h3>
           <dl className="guide-lines">
             <div><dt><svg aria-hidden viewBox="0 0 64 16"><path className="fedge" d="M2 8H62" /></svg>{uiText("실선")}</dt><dd>{uiText("연결·라우팅·호출 등 구성에서 확인한 관계입니다. 실제 통신 성공을 보장하지 않습니다.")}</dd></div>

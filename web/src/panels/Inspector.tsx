@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Bell, Copy, Check, Table as TableIcon, LineChart
 import type { EdgeKind, ResourceNode, ResourceEdge } from '@orrery/shared';
 import { MONITORING_RESOURCE_TYPES, STATUS_LABEL } from '@orrery/shared';
 import { useStore } from '../model/store';
+import { securityRows } from '../model/security';
 import { useMonitoring } from '../model/monitoring';
 import { EDGE_KIND_LABEL, TYPE_META } from '../model/types';
 import { TypeIcon } from '../components/TypeIcon';
@@ -11,10 +12,11 @@ import { StatusDot } from '../components/StatusDot';
 import { Sparkline } from '../components/Sparkline';
 import { fmtDateTime, fmtNumber, fmtProp } from '../components/format';
 
-export function Inspector() {
-  useLanguage();
+export function Inspector({ openPolicy }: { openPolicy: (id: string) => void }) {
+  const language = useLanguage();
   const graph = useStore((s) => s.graph);
   const selectedId = useStore((s) => s.selectedId);
+  const view = useStore((s) => s.view);
   const metrics = useStore((s) => s.metrics);
   const metricsError = useStore((s) => s.metricsError);
   const metricsLoading = useStore((s) => s.metricsLoading);
@@ -25,6 +27,9 @@ export function Inspector() {
   const [tableView, setTableView] = useState(false);
 
   const node = useMemo(() => graph?.nodes.find((n) => n.id === selectedId), [graph, selectedId]);
+  const checks = useMemo(() => graph && selectedId
+    ? securityRows(graph, selectedId).filter(row => row.state !== 'observed' || row.group === 'WAF 연결')
+    : [], [graph, selectedId, language]);
   const byId = useMemo(() => new Map(graph?.nodes.map((n) => [n.id, n])), [graph]);
   const relations = useMemo(() => {
     if (!graph || !node) return [];
@@ -86,10 +91,20 @@ export function Inspector() {
 
         {copyResult?.id === node.id && <div role="status" className="muted">{copyResult.state === 'copied' ? uiText('복사했습니다.') : uiText('복사하지 못했습니다. 클립보드 권한을 확인하거나 다시 시도해 주세요.')}</div>}
 
-        <section className="insp-section">
+        {checks.length > 0 && <section className="insp-section insp-security">
+          <h3>{uiText('보안 현황')}</h3>
+          {checks.map(row => <div className={row.state} key={[row.stage,row.summary].join('|')}>
+            <b>{row.stage && row.stage+' · '}{row.summary}</b>
+            <div>{row.reason}</div>
+          </div>)}
+        </section>}
+        {node.type === 'waf-acl' && <button type="button" className="btn" onClick={() => openPolicy(node.id)}>{uiText('WAF 정책 보기')}</button>}
+        {relations.filter(r => r.other.type === 'waf-acl' && r.edge.kind === 'attached').map(r =>
+          <button type="button" className="btn" key={r.edge.id} onClick={() => openPolicy(r.other.id)}>{uiText('WAF 정책')} · {r.other.name}</button>)}
+        {node.type !== 'waf-acl' && <section className="insp-section">
           <button type="button" className="btn" disabled={!monitoringType} onClick={openMonitoring}><LineChart size={14} /> {uiText(" 모니터링")}</button>
           <p className="muted">{monitoringType ? uiText('이 자원의 CloudWatch 지표를 조회합니다. 조회 비용이 발생할 수 있습니다.') : uiText('이 자원 유형은 CloudWatch 지표를 아직 지원하지 않습니다.')}</p>
-        </section>
+        </section>}
 
         {node.alarms && node.alarms.length > 0 && (
           <section className="insp-section insp-alarms">
@@ -192,7 +207,7 @@ export function Inspector() {
           </section>
         )}
 
-        {node.tags && Object.keys(node.tags).length > 0 && (
+        {view !== 'security' && node.tags && Object.keys(node.tags).length > 0 && (
           <section className="insp-section">
             <h3>{uiText("태그 ")}<span className="muted">{uiText("클릭하면 같은 태그의 자원만 봅니다")}</span></h3>
             <ul className="tag-list">

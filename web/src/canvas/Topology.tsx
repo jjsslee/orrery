@@ -17,6 +17,8 @@ import { CanvasToolbar } from './CanvasToolbar';
 import { HoverCard, type HoverAnchor } from './HoverCard';
 import { CATEGORY_ORDER, TYPE_META } from '../model/types';
 import type { ResourceType } from '@orrery/shared';
+import { Box, Map as MapIcon, Workflow } from 'lucide-react';
+import { PathMap } from './PathMap';
 
 const nodeTypes = { resource: ResourceNode, plate: PlateNode, aggregate: AggregateNode };
 const edgeTypes = { flow: FlowEdge };
@@ -279,11 +281,19 @@ function TopologyInner() {
   );
 }
 
-export function Topology() {
+export function Topology({ openPolicy }: { openPolicy: (id:string) => void }) {
   useLanguage();
-  return (
-    <ReactFlowProvider>
-      <TopologyInner />
-    </ReactFlowProvider>
-  );
+  const mode = useStore(s => s.mapMode);
+  const setMode = useStore(s => s.setMapMode);
+  const modes = <div className="map-modes" role="group" aria-label={uiText('지도 보기 방식')}>
+    <button type="button" aria-pressed={mode==='path'} onClick={()=>setMode('path')}><Workflow size={15}/>{uiText('경로 보기')}</button>
+    <button type="button" aria-pressed={mode==='space'} onClick={()=>setMode('space')}><Box size={15}/>{uiText('입체 보기')}</button>
+    <button type="button" aria-pressed={mode==='full'} onClick={()=>setMode('full')}><MapIcon size={15}/>{uiText('전체 지도')}</button>
+  </div>;
+  return <div className="map-workspace">
+    {mode === 'full' ? <>
+      <div className="path-bar">{modes}</div>
+      <div className="full-map"><ReactFlowProvider><TopologyInner /></ReactFlowProvider></div>
+    </> : <PathMap space={mode==='space'} modes={modes} openPolicy={openPolicy}/>}
+  </div>;
 }

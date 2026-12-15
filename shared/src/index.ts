@@ -110,6 +110,15 @@ export interface MetricSeries {
   latest: number | null;
 }
 
+/** Safe projection of a Web ACL rule. Match literals and custom request/response data stay out of the graph. */
+export interface WafRule {
+  name: string;
+  priority: number | null;
+  condition: string;
+  action: 'ALLOW' | 'BLOCK' | 'COUNT' | 'CAPTCHA' | 'CHALLENGE' | 'GROUP' | 'GROUP_COUNT' | 'UNKNOWN';
+  overrides?: Array<{ name: string; action: WafRule['action'] }>;
+}
+
 export interface ResourceNode {
   /** Stable id: ARN when available, else `${type}:${nativeId}` */
   id: string;
@@ -132,6 +141,10 @@ export interface ResourceNode {
   /** Free-form, display-oriented properties (already formatted strings/numbers) */
   props: Record<string, string | number | boolean | null>;
   tags?: Record<string, string>;
+  /** Missing means unavailable, distinct from a successfully retrieved empty rule list. */
+  wafRules?: WafRule[];
+  /** Only REST API stages, without stage variables or access log settings. */
+  wafStages?: Array<{ name: string; webAclArn?: string }>;
   /** 0..1 relative throughput derived from metrics; drives motion intensity */
   traffic?: number;
   /** Alarms in ALARM state attached to this node */
@@ -261,6 +274,10 @@ export interface CleanupSnapshot {
   findings: CleanupFinding[];
   coverage: CleanupCoverage[];
 }
+
+/** All configuration collectors share these limits for one run. */
+export const MAX_COLLECTION_CALLS = 3_000;
+export const COLLECTION_TIMEOUT_MS = 300_000;
 
 export interface ResourceGraph {
   unresolvedEdges?: ResourceEdge[];

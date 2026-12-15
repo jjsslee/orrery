@@ -106,6 +106,28 @@ test('related explanations and candidate evidence start collapsed while candidat
   assert.match(html, /fixture-related 추가/);
   assert.match(html, /fixture condition/);
   assert.match(html, /전체 구성 조회 10\/1000/);
+  assert.match(html, /구성 SDK 명령 · 제한 120초/);
+});
+
+test('recheck shows the new budget while the previous collection retains its own limits', async () => {
+  const { setLanguage } = await import('../i18n');
+  const patch = { referenceResource: 'one', related: {
+    scope, resourceKey: 'one', connected: [], sameTags: [], graph: { state: 'complete' },
+    tagCoverage: { types: [], incompleteTypes: [] },
+    collectionBudget: { calls: 1000, maxCalls: 1000, timeoutMs: 120_000, exhausted: true },
+  }};
+  try {
+    setLanguage('ko');
+    const korean = render(patch);
+    assert.match(korean, /전체 구성 다시 확인 \(최대 3,000 SDK 호출·300초\)/);
+    assert.match(korean, /전체 구성 조회 1000\/1000 구성 SDK 명령 · 제한 120초/);
+    setLanguage('en');
+    const english = render(patch);
+    assert.match(english, /Recheck all configuration \(up to 3,000 SDK commands \/ 300 seconds\)/);
+    assert.match(english, /Full configuration discovery 1000\/1000 configuration SDK commands · 120-second limit/);
+  } finally {
+    setLanguage('ko');
+  }
 });
 
 test('English metric cards translate errors, queue age and aggregation without changing original resource names',async()=>{

@@ -78,7 +78,8 @@ async function run(ctx: CollectorContext) {
           },
         ),
       ]);
-      const blocked = pab === undefined ? null : Boolean(pab.BlockPublicAcls && pab.BlockPublicPolicy && pab.IgnorePublicAcls && pab.RestrictPublicBuckets);
+      const flags = [pab?.BlockPublicAcls, pab?.BlockPublicPolicy, pab?.IgnorePublicAcls, pab?.RestrictPublicBuckets];
+      const blocked = flags.includes(false) ? false : flags.every(f => f === true) ? true : null;
       nodes.push({
         id: nid('s3-bucket', name),
         type: 's3-bucket',

@@ -5,7 +5,8 @@ import { useMonitoring } from './monitoring';
 import { sameTagFilter, type TagFilter } from './tags';
 import { TYPE_META } from './types';
 
-export type ViewMode = 'topology' | 'types' | 'pipelines' | 'monitoring' | 'cleanup';
+export type ViewMode = 'topology' | 'types' | 'pipelines' | 'monitoring' | 'cleanup' | 'security';
+export type MapMode = 'path' | 'space' | 'full';
 
 export interface Overlays {
   security: boolean;
@@ -55,6 +56,8 @@ export interface AppState {
   loading: LoadingState;
 
   view: ViewMode;
+  mapMode: MapMode;
+  setMapMode(mode: MapMode): void;
   selectedId?: string;
   hoverId?: string;
   query: string;
@@ -174,6 +177,8 @@ export const useStore = create<AppState>((set, get) => ({
   metricsLoading: false,
   loading: { active: false, reports: {}, order: [] },
   view: loadPrefs().view === 'pipelines' ? 'pipelines' : loadPrefs().view === 'monitoring' ? 'monitoring' : 'topology',
+  mapMode: 'path',
+  setMapMode: (mapMode) => set({ mapMode, hoverId: undefined }),
   query: '',
   categories: { compute: true, network: true, database: true, storage: true, security: true, integration: true },
   hiddenTypes: new Set(OPTIONAL_TYPES),
@@ -355,7 +360,7 @@ export const useStore = create<AppState>((set, get) => ({
       fetchRegions(get().profile, get().region);
       fetchIdentity(get().profile, get().region);
     } else {
-      set({ view });
+      set(view === 'security' ? { view, selectedId: undefined } : { view });
       if (!get().graph && get().region) void get().load();
     }
     savePrefs({ view });

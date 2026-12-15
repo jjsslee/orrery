@@ -18,7 +18,7 @@
 
 ![Orrery topology view with fictional demonstration resources](docs/images/topology.png)
 
-*The current app interface, shown with fictional demo resources. Choose English or 한국어 from the language selector in the top bar. Your choice is saved on this device.*
+*Full map with fictional demo resources. Choose English or 한국어 from the language selector in the top bar. Your choice is saved on this device.*
 
 The app, its desktop menus, and update prompts support **English and Korean**. Switching languages keeps your current view, filters, and selected resources. AWS resource names, tags, and original AWS messages remain as provided.
 
@@ -30,6 +30,7 @@ AWS resources rarely tell the whole story on their own. Orrery brings their plac
 |---|---|
 | Where does this resource belong? | A map of VPCs, subnets, regional services, and their relationships |
 | What is connected to it? | Upstream/downstream links, configuration references, tags, and resource details |
+| Which security settings might be missing? | WAF associations and policies, potential gaps with evidence, items for review, and unknowns |
 | What changed or needs attention? | Observed state, mapped alarms, and configuration relationship history |
 | How are related resources behaving? | CloudWatch charts for up to eight selected resources on a shared time range |
 | What might be worth reviewing? | Cleanup candidates such as unattached EBS volumes, with evidence and uncertainty |
@@ -57,6 +58,8 @@ These builds do not use Apple Developer ID/notarization or Windows publisher sig
 3. **Find a resource.** Search by name, narrow by type/status/tag, then select a node to inspect its details and connections.
 4. **Follow the question.** Use **모니터링** (“Monitoring”) to select resources, compare supported metrics, and inspect their mapped alarms.
 
+Topology starts in **Paths**. Switch to **Isometric** for placement along the same path or **Full map** for the original relationship view. In **Security**, select **Potential gap** under **WAF associations** to see entry points that may need a Web ACL. Choose **WAF policy** to inspect and search rules. Incomplete reads are marked separately.
+
 No Orrery account or hosted backend is required. AWS credentials are resolved on your computer and used to authenticate directly to AWS. Resource metadata and settings are cached locally; see [security and privacy](docs/security.md).
 
 ## Keep related signals together
@@ -80,6 +83,7 @@ If the new app does not start successfully, Orrery attempts to restore the previ
 - Work with one selected account and region at a time. Service coverage and alarm mapping are bounded; this is not an all-services AWS inventory or a 24/7 incident service.
 - Relationships describe collected configuration, not proof that traffic is flowing, access is allowed, or one resource caused another's failure.
 - Missing permissions, incomplete collection, and missing metric data remain distinct from a healthy or unused resource.
+- Each configuration scan stops at 3,000 SDK commands or 5 minutes, whichever comes first, and shows the results collected so far. The command count excludes internal SDK retries and alarm lookups.
 - Cached infrastructure metadata is stored locally in plaintext. Protect your device and use an appropriately scoped AWS profile.
 - Native Windows update/recovery and real release-to-release upgrades still need real-device validation. See each [release's notes](https://github.com/jjsslee/orrery/releases) for its tested scope.
 

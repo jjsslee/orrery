@@ -85,7 +85,7 @@ async function securityGroups(ctx: CollectorContext, nodes: ResourceNode[], edge
         '인바운드 규칙 수': ingress.length,
         '아웃바운드 규칙 수': g.IpPermissionsEgress?.length ?? 0,
         '인바운드 포트': truncate([...ports].join(', '), 120),
-        '인터넷 개방': open,
+        '인터넷 개방': g.IpPermissions == null ? null : open,
         '그룹 이름': g.GroupName ?? null,
         _ingressFrom: [...sources].join(',') || null,
       },

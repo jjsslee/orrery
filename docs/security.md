@@ -10,6 +10,8 @@ Resource metadata and relationship history are cached locally in plaintext. Disp
 
 ## Read-only boundaries
 
+The local graph cache includes WAF rule names, priorities, selected condition metadata such as IP Set names and rate limits, action overrides, and REST stage associations. The WAF projection omits match strings, regular expression literals, custom headers and response bodies. Treat policy names and configuration summaries as private infrastructure metadata.
+
 AWS resource clients enforce an explicit service-and-command allowlist before signing and transmission. There are no AWS create, update, or delete controls in the interface. Unused sensitive read operations such as `GetSecretValue`, `GetSessionToken`, and `GetObject` are not allowed by the resource client guard.
 
 Credential providers and AWS CLI authentication are separate from resource discovery. The guard is not a replacement for IAM: use a dedicated profile or role with the permissions you intend to grant. Read-only CloudWatch requests can incur AWS charges.

@@ -1,6 +1,6 @@
-import { uiText, useLanguage } from '../i18n';
+import { locale, uiText, useLanguage } from '../i18n';
 import { useState } from 'react';
-import type { MonitoringRelatedCandidate, MonitoringRelatedReason } from '@orrery/shared';
+import { COLLECTION_TIMEOUT_MS, MAX_COLLECTION_CALLS, type MonitoringRelatedCandidate, type MonitoringRelatedReason } from '@orrery/shared';
 import { ArrowDownLeft, ArrowUpRight, ChevronDown, GitBranch, RefreshCw, Tag } from 'lucide-react';
 import { useMonitoring } from '../model/monitoring';
 import { EDGE_KIND_LABEL, TYPE_META } from '../model/types';
@@ -73,7 +73,11 @@ export function MonitoringRelated() {
   return <aside className="mw-panel mw-related" aria-label={uiText("관련 자원 후보")}>
     <header className="mw-panel-head">
       <h2>{uiText("관련 자원")}</h2>
-      {reference && <button type="button" className="icon-btn" aria-label={uiText("자원 연결 다시 확인")} title={uiText("전체 구성 다시 확인 (최대 1,000 SDK 호출·120초)")} disabled={m.relatedLoading} onClick={() => void m.loadRelated()}><RefreshCw size={14} className={m.relatedLoading ? 'spin' : ''} /></button>}
+      {reference && <button type="button" className="icon-btn" aria-label={uiText("자원 연결 다시 확인")}
+        title={uiText`전체 구성 다시 확인 (최대 ${MAX_COLLECTION_CALLS.toLocaleString(locale())} SDK 호출·${COLLECTION_TIMEOUT_MS / 1000}초)`}
+        disabled={m.relatedLoading} onClick={() => void m.loadRelated()}>
+        <RefreshCw size={14} className={m.relatedLoading ? 'spin' : ''} />
+      </button>}
     </header>
     <div className="mw-reference">{reference
       ? <><TypeBadge type={reference.type} /><div><small>{uiText("기준 자원")}</small><strong>{reference.name}</strong><span>{uiText(TYPE_META[reference.type].label ?? '')}</span></div></>
@@ -89,7 +93,10 @@ export function MonitoringRelated() {
         <p className="mw-hint">{uiText("현재 구성 기준 후보입니다. 과거 기간의 실제 요청 추적이 아닙니다. 호스트 지표는 호스트 전체의 값입니다. 정책·소속 맥락은 공통 허브를 따라 확장하지 않습니다.")}</p>
         <p className="mw-hint">{uiText("태그의 키와 값이 정확히 일치하는 자원입니다.")}</p>
         <p className="mw-hint">{uiText("연결과 태그는 함께 볼 후보를 찾는 근거일 뿐 원인을 확정하지 않습니다. 직접 고른 자원만 추가됩니다.")}</p>
-{related?.collectionBudget && <p className="mw-hint">{uiText("전체 구성 조회 ")}{related.collectionBudget.calls}/{related.collectionBudget.maxCalls} {uiText(" 구성 SDK 명령 · 제한 120초 (경보 조회·SDK 내부 재시도 별도). 관계 재확인은 전체 수집을 수행합니다.")}</p>}
+        {related?.collectionBudget && <p className="mw-hint">
+          {uiText("전체 구성 조회 ")}{related.collectionBudget.calls}/{related.collectionBudget.maxCalls}{' '}
+          {uiText`구성 SDK 명령 · 제한 ${related.collectionBudget.timeoutMs / 1000}초 (경보 조회·SDK 내부 재시도 별도). 관계 재확인은 전체 수집을 수행합니다.`}
+        </p>}
       </details>
       <section className="mw-related-section" aria-label={uiText("선으로 연결된 자원")}>
         <h3><GitBranch size={14} aria-hidden />{uiText("선으로 연결된 자원 ")}<span className="mw-count tnum">{related?.connected.length ?? 0}</span></h3>
