@@ -147,6 +147,17 @@ test('WAF retains ordered policy summaries but never match values, headers or cu
 });
 
 
+test('REST links can distinguish an enabled default endpoint from a custom-domain-only API', async () => {
+  const ctx = context((name) => {
+    if (name === 'GetRestApisCommand') return {items:[{id:'enabled'},{id:'custom',disableExecuteApiEndpoint:true}]};
+    if (name === 'GetStagesCommand') return {item:[{stageName:'prod'}]};
+    return {};
+  });
+  const { nodes } = await edgeCollector.run(ctx);
+  assert.equal(nodes.find(n=>n.nativeId==='enabled')?.props['기본 엔드포인트 사용'],true);
+  assert.equal(nodes.find(n=>n.nativeId==='custom')?.props['기본 엔드포인트 사용'],false);
+});
+
 test('stage associations survive when WAF cannot list resources and a failed stage read stays unknown', async () => {
   const ctx = context((name, input) => {
     if (name === 'GetRestApisCommand') return {items:[{id:'api'},{id:'denied'}]};

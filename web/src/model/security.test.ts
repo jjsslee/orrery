@@ -16,6 +16,34 @@ const alb = node('load-balancer','alb',{유형:'application',스킴:'internet-fa
 const cf = node('cloudfront','cdn',{활성화:true,WAF:false});
 const acl = {...node('waf-acl','waf-acl:demo',{ '기본 동작':'BLOCK'}), arn:'demo', wafRules:[]};
 const api = {...node('api-gateway','api',{유형:'REST','엔드포인트 유형':'REGIONAL'}), wafStages:[{name:'prod',webAclArn:'demo'},{name:'dev'}]};
+test('REST endpoints use the stage of each WAF row even when an adjacent stage has different coverage', () => {
+  const host = 'api.execute-api.ap-northeast-2.amazonaws.com';
+  const rest = {...api, props:{...api.props,엔드포인트:host}};
+  const rows = securityRows(graph([rest,acl]),rest.id);
+  assert.deepEqual(rows.map(r=>[r.stage,r.state,r.endpoints]),[
+    ['dev','gap',['https://'+host+'/dev']],['prod','observed',['https://'+host+'/prod']]
+  ]);
+  for (const item of [
+    {...rest,props:{...rest.props,'기본 엔드포인트 사용':false}},
+    {...rest,props:{...rest.props,'엔드포인트 유형':'PRIVATE'}},
+    {...rest,props:{...rest.props,엔드포인트:host+'@example.org'}},
+    {...rest,wafStages:undefined}, {...rest,wafStages:[]}, {...rest,wafStages:[{name:'../other'}]}
+  ]) assert.ok(securityRows(graph([item])).every(row=>!row.endpoints?.length));
+});
+test('links use the distribution domain, GraphQL path and actual public web listeners only', () => {
+  const cdn = {...cf,props:{...cf.props,도메인:'dexample.cloudfront.net'}};
+  const lb = {...alb,props:{...alb.props,DNS:'demo-01.ap-northeast-2.elb.amazonaws.com',리스너:'2개 (HTTPS:8443, HTTP:80)'}};
+  const gql = node('appsync-api','gql',{_apiKind:'graphql',가시성:'GLOBAL',엔드포인트:'demo.appsync-api.ap-northeast-2.amazonaws.com'});
+  const urls = (n:ResourceNode)=>securityRows(graph([n]))[0].endpoints;
+  assert.deepEqual(urls(cdn),['https://dexample.cloudfront.net/']);
+  assert.deepEqual(urls(gql),['https://demo.appsync-api.ap-northeast-2.amazonaws.com/graphql']);
+  assert.deepEqual(urls(lb),['https://demo-01.ap-northeast-2.elb.amazonaws.com:8443/','http://demo-01.ap-northeast-2.elb.amazonaws.com/']);
+  for (const item of [
+    {...cdn,props:{...cdn.props,활성화:false}}, {...cdn,props:{...cdn.props,도메인:'dexample.cloudfront.net.evil.invalid'}},
+    {...lb,props:{...lb.props,스킴:'internal'}}, {...lb,props:{...lb.props,리스너:'1개 (TCP:443)'}},
+    {...gql,props:{...gql.props,가시성:'PRIVATE'}}
+  ]) assert.ok(!urls(item)?.length);
+});
 test('WAF gaps use direct configuration and complete regional association coverage per resource type', () => {
   const g = graph([cf, alb, node('appsync-api','gql',{_apiKind:'graphql',가시성:'GLOBAL'})]);
   assert.deepEqual(securityRows(g).map(r=>r.state), ['gap','gap','gap']);

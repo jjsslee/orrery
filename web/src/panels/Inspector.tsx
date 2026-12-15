@@ -158,7 +158,10 @@ export function Inspector({ openPolicy }: { openPolicy: (id: string) => void }) 
           <h3>{uiText("속성")}</h3>
           <dl className="props">
             {parent && <><dt>{uiText("위치")}</dt><dd><button type="button" className="link-node" onClick={() => select(parent.id, { reveal: true })}><TypeIcon type={parent.type} size={12} />{parent.name}</button></dd></>}
-            {props.map(([k, v]) => <div key={k} className="prop"><dt>{uiText(k)}</dt><dd className={typeof v === 'string' && /^[\w./:-]+$/.test(v) && v.length > 12 ? 'mono' : ''}>{fmtProp(v,k)}</dd></div>)}
+            {props.map(([k, v]) => <div key={k} className="prop">
+              <dt>{k === '엔드포인트' && node.type === 'api-gateway' && node.props['유형'] === 'REST' ? uiText('기본 호스트') : uiText(k)}</dt>
+              <dd className={typeof v === 'string' && /^[\w./:-]+$/.test(v) && v.length > 12 ? 'mono' : ''}>{fmtProp(v,k)}</dd>
+            </div>)}
           </dl>
         </section>
 

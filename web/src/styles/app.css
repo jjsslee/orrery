@@ -14,7 +14,7 @@
 .language-picker select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .rail { grid-area: rail; }
 .stage { grid-area: stage; position: relative; min-width: 0; overflow: hidden; background: var(--canvas); }
-.inspector { grid-area: insp; }
+.inspector { grid-area: insp; min-height: 0; }
 .muted { color: var(--ink-3); }
 
 /* ---------- category + status colour hooks ---------- */
