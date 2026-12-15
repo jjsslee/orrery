@@ -203,3 +203,16 @@ test('an expired saved SSO profile stays selected for login instead of falling b
     useStore.setState({ profiles: previous.profiles, defaultProfile: previous.defaultProfile, profileChosen: previous.profileChosen });
   }
 });
+
+test('network filters clear stale selection, combine independently and reset on demand', () => {
+  const store = useStore.getState();
+  store.select('previous');
+  store.setNetworkFilter({zone:'external', access:'indirect'});
+  assert.equal(useStore.getState().selectedId, undefined);
+  assert.deepEqual(useStore.getState().networkFilter, {zone:'external', access:'indirect'});
+  store.setNetworkFilter({});
+  assert.equal(useStore.getState().networkFilter, undefined);
+  store.setNetworkFilter({access:'private'});
+  store.resetFilters();
+  assert.equal(useStore.getState().networkFilter, undefined);
+});

@@ -58,3 +58,13 @@ test('cycles terminate and large diagrams flag omitted branches and depth',()=>{
   assert.equal(pathTree(wide,'0').points.length,60);
   assert.ok(pathTree(wide,'0').limited);
 });
+
+test('network filters intersect on the same resource and retain evidence behind hidden entry points', () => {
+  const nodes = [node('vpc','vpc'),{...node('priv','subnet','vpc'),props:{퍼블릭:false}},
+    {...node('lb','load-balancer','vpc'),props:{스킴:'internet-facing',리스너:'1개 (HTTPS:443)'}},node('tg','target-group'),
+    {...node('svc','ecs-service','vpc'),props:{'설정 서브넷':'priv'}}, node('other','ec2-instance','priv')];
+  const edges = [edge('lb','tg','targets',{근거:'listener rule'}),edge('tg','svc','targets')];
+  const result = paths(nodes,edges,{hiddenTypes:new Set(['load-balancer']),networkFilter:{zone:'internal',access:'indirect'}});
+  assert.deepEqual(result.choices.map(n=>n.id),['svc']);
+  assert.equal(paths(nodes,edges,{networkFilter:{zone:'internal',access:'direct'}}).choices.length,0);
+});

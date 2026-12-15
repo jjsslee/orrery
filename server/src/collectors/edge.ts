@@ -266,6 +266,7 @@ async function apiGatewayV2(ctx: CollectorContext, nodes: ResourceNode[], edges:
         props: {
           유형: api.ProtocolType ?? 'HTTP',
           엔드포인트: hostOf(api.ApiEndpoint) ?? `${id}.execute-api.${ctx.region}.amazonaws.com`,
+          '기본 엔드포인트 사용': !api.DisableExecuteApiEndpoint,
           생성일: iso(api.CreatedDate),
           스테이지: (stages?.Items ?? []).map((s) => s.StageName).filter(Boolean).join(', ') || null,
           '통합 수': integrations?.length ?? null,

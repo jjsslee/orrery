@@ -93,7 +93,7 @@ export default function App() {
         else select(undefined);
       }
       if (filtersOpen && e.key === 'Tab') {
-        const items = [...document.querySelectorAll<HTMLElement>('.rail button, .rail input, .rail summary')].filter((el) => !el.hasAttribute('disabled') && el.getClientRects().length > 0);
+        const items = [...document.querySelectorAll<HTMLElement>('.rail button, .rail input, .rail select, .rail summary')].filter((el) => !el.hasAttribute('disabled') && el.getClientRects().length > 0);
         const first = items[0], last = items.at(-1);
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }

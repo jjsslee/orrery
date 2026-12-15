@@ -9,17 +9,20 @@ import { TypeIcon } from '../components/TypeIcon';
 import { TagPanel } from './TagPanel';
 import { tagFilterLabel } from '../model/tags';
 import { Checkbox } from '../components/Checkbox';
+import { ACCESS_LABEL, ZONE_LABEL, type NetworkFilter } from '../model/network';
 
 export function Rail({ onClose }: { onClose?: () => void }) {
   useLanguage();
   const graph = useStore((s) => s.graph);
   const query = useStore((s) => s.query);
   const statusFilter = useStore((s) => s.statusFilter);
+  const networkFilter = useStore((s) => s.networkFilter);
+  const setNetworkFilter = useStore((s) => s.setNetworkFilter);
   const hiddenTypes = useStore((s) => s.hiddenTypes);
   const railTab = useStore((s) => s.railTab);
   const tagFilters = useStore((s) => s.tagFilters);
   const { setQuery, toggleCategory, toggleType, setRailTab, removeTagFilter, setAllTypes, onlyType, resetFilters, setStatusFilter } = useStore.getState();
-  const filtered = hiddenTypes.size > 0;
+  const filtered = hiddenTypes.size > 0 || Boolean(networkFilter);
 
   const counts = useMemo(() => {
     const byType = new Map<ResourceType, number>();
@@ -56,6 +59,26 @@ export function Rail({ onClose }: { onClose?: () => void }) {
           </button>
         </div>
       )}
+
+      {graph && <section className="rail-network" aria-label={uiText('네트워크')}>
+        <label>{uiText('망 구분')}
+          <select value={networkFilter?.zone ?? ''} onChange={e => setNetworkFilter({
+            ...networkFilter, zone: (e.target.value || undefined) as NetworkFilter['zone'],
+          })}>
+            <option value="">{uiText('전체')}</option>
+            {Object.entries(ZONE_LABEL).map(([key, label]) => <option key={key} value={key}>{uiText(label)}</option>)}
+          </select>
+        </label>
+        <label>{uiText('외부 접근 경로')}
+          <select value={networkFilter?.access ?? ''} onChange={e => setNetworkFilter({
+            ...networkFilter, access: (e.target.value || undefined) as NetworkFilter['access'],
+          })}>
+            <option value="">{uiText('전체')}</option>
+            {Object.entries(ACCESS_LABEL).map(([key, label]) => <option key={key} value={key}>{uiText(label)}</option>)}
+          </select>
+        </label>
+        {networkFilter && <button type="button" className="link-btn" onClick={() => setNetworkFilter({})}>{uiText('네트워크 필터 해제')}</button>}
+      </section>}
 
       {graph && railTab === 'types' && tagFilters.length > 0 && (
         <div className="tag-chips compact">

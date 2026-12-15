@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useMonitoring } from './monitoring';
 import { sameTagFilter, type TagFilter } from './tags';
 import { TYPE_META } from './types';
+import type { NetworkFilter } from './network';
 
 export type ViewMode = 'topology' | 'types' | 'pipelines' | 'monitoring' | 'cleanup' | 'security';
 export type MapMode = 'path' | 'space' | 'full';
@@ -62,6 +63,7 @@ export interface AppState {
   hoverId?: string;
   query: string;
   statusFilter?: Status;
+  networkFilter?: NetworkFilter;
   categories: Record<Category, boolean>;
   hiddenTypes: Set<ResourceType>;
   overlays: Overlays;
@@ -99,6 +101,7 @@ export interface AppState {
   hover(id?: string): void;
   setQuery(q: string): void;
   setStatusFilter(status?: Status): void;
+  setNetworkFilter(filter: NetworkFilter): void;
   toggleCategory(c: Category): void;
   toggleType(t: ResourceType): void;
   setOverlay<K extends keyof Overlays>(k: K, v: boolean): void;
@@ -234,7 +237,7 @@ export const useStore = create<AppState>((set, get) => ({
     set({ connectionGeneration: get().connectionGeneration + 1, loading: { active: false, reports: {}, order: [] } });
     const p = get().profiles.find((x) => x.name === profile);
     const region = p?.region ?? get().region;
-    set({ regions: [], metricsLoading: false, liveBusy: false, metricsError: undefined, statusError: undefined, liveStatusAt: undefined, liveGraphAt: undefined, profile, region, profileChosen: true, graph: undefined, metrics: undefined, selectedId: undefined, identity: undefined, expanded: new Set(), tagFilters: [] });
+    set({ regions: [], metricsLoading: false, liveBusy: false, metricsError: undefined, statusError: undefined, liveStatusAt: undefined, liveGraphAt: undefined, profile, region, profileChosen: true, graph: undefined, metrics: undefined, selectedId: undefined, identity: undefined, expanded: new Set(), networkFilter: undefined, tagFilters: [] });
     savePrefs({ profile, region });
     fetchRegions(profile, region);
     if (get().view !== 'monitoring' && get().view !== 'pipelines') await get().load(false);
@@ -243,7 +246,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   async setRegion(region) {
     cancelRequests();
-    set({ metricsLoading: false, liveBusy: false, metricsError: undefined, statusError: undefined, liveStatusAt: undefined, liveGraphAt: undefined, identity: undefined, region, graph: undefined, metrics: undefined, selectedId: undefined, expanded: new Set(), tagFilters: [] });
+    set({ metricsLoading: false, liveBusy: false, metricsError: undefined, statusError: undefined, liveStatusAt: undefined, liveGraphAt: undefined, identity: undefined, region, graph: undefined, metrics: undefined, selectedId: undefined, expanded: new Set(), networkFilter: undefined, tagFilters: [] });
     savePrefs({ region });
     fetchRegions(get().profile, region);
     if (get().view !== 'monitoring' && get().view !== 'pipelines') await get().load(false);
@@ -380,6 +383,7 @@ export const useStore = create<AppState>((set, get) => ({
   hover: (hoverId) => set({ hoverId }),
   setQuery: (query) => set({ query }),
   setStatusFilter: (statusFilter) => set({ statusFilter, selectedId: undefined }),
+  setNetworkFilter: (filter) => set({ networkFilter: filter.zone || filter.access ? filter : undefined, selectedId: undefined }),
   // A category checkbox is the union of its types: any visible → hide all, none visible → show all.
   toggleCategory: (c) => set((s) => {
     const types = ALL_TYPES.filter((t) => TYPE_META[t].category === c);
@@ -392,7 +396,7 @@ export const useStore = create<AppState>((set, get) => ({
   // Unchecking everything keeps the VPC/subnet plates so whatever gets checked next still has its place.
   setAllTypes: (visible) => set((s) => ({ ...typeVisibility(visible ? new Set() : new Set(ALL_TYPES.filter((t) => t !== 'vpc' && t !== 'subnet')), s.overlays), categories: ALL_ON })),
   onlyType: (t) => set((s) => ({ ...typeVisibility(new Set(ALL_TYPES.filter((x) => x !== t && x !== 'vpc' && x !== 'subnet')), s.overlays), categories: ALL_ON })),
-  resetFilters: () => set((s) => ({ ...typeVisibility(new Set(), s.overlays), categories: ALL_ON, query: '', tagFilters: [], statusFilter: undefined, selectedId: undefined })),
+  resetFilters: () => set((s) => ({ ...typeVisibility(new Set(), s.overlays), categories: ALL_ON, query: '', tagFilters: [], statusFilter: undefined, networkFilter: undefined, selectedId: undefined })),
   setOverlay: (k, v) => set((s) => {
     const hiddenTypes = new Set(s.hiddenTypes);
     for (const t of OPTIONAL_TYPES) if (TYPE_META[t].overlay === k) { if (v) hiddenTypes.delete(t); else hiddenTypes.add(t); }

@@ -39,6 +39,7 @@ function TopologyInner() {
   const categories = useStore((s) => s.categories);
   const hiddenTypes = useStore((s) => s.hiddenTypes);
   const query = useStore((s) => s.query);
+  const networkFilter = useStore((s) => s.networkFilter);
   const statusFilter = useStore((s) => s.statusFilter);
   const tagFilters = useStore((s) => s.tagFilters);
   const tagNeighbors = useStore((s) => s.tagNeighbors);
@@ -64,10 +65,10 @@ function TopologyInner() {
 
   const scene: Scene | undefined = useMemo(
     () => (graph ? buildScene({
-      graph, overlays, categories, hiddenTypes, query, statusFilter, tagFilters, tagNeighbors, expanded, selectedId, traffic: metrics?.traffic,
+      graph, overlays, categories, hiddenTypes, query, statusFilter, networkFilter, tagFilters, tagNeighbors, expanded, selectedId, traffic: metrics?.traffic,
       pruneEmptyPlates: Boolean(narrow), noFoldTypes: narrow,
     }) : undefined),
-    [graph, overlays, categories, hiddenTypes, query, statusFilter, tagFilters, tagNeighbors, expanded, selectedId, metrics?.traffic, narrow],
+    [graph, overlays, categories, hiddenTypes, query, statusFilter, networkFilter, tagFilters, tagNeighbors, expanded, selectedId, metrics?.traffic, narrow],
   );
 
   // Re-layout only when the structure changes, not on dim/traffic updates.
@@ -78,7 +79,7 @@ function TopologyInner() {
   const firstFit = useRef(true);
   // Filters and search change what is on the map: fit the view once the new layout lands.
   const fitAfterLayout = useRef(false);
-  useEffect(() => { fitAfterLayout.current = true; }, [query, statusFilter, tagFilters, tagNeighbors, categories, hiddenTypes, overlays.security, overlays.iam, overlays.encryption, overlays.targetGroups, overlays.isolated]);
+  useEffect(() => { fitAfterLayout.current = true; }, [query, statusFilter, networkFilter, tagFilters, tagNeighbors, categories, hiddenTypes, overlays.security, overlays.iam, overlays.encryption, overlays.targetGroups, overlays.isolated]);
 
   useEffect(() => {
     if (!scene || !structureKey) return;
@@ -172,14 +173,14 @@ function TopologyInner() {
       const p = placed.placements.get(n.id) ?? { x: 0, y: 0, width: n.width, height: n.height };
       const base = { id: n.id, position: { x: p.x, y: p.y }, parentId: n.parentId, extent: n.parentId ? ('parent' as const) : undefined, sourcePosition: Position.Right, targetPosition: Position.Left };
       if (n.kind === 'plate') {
-        const node: PlateNodeType = { ...base, type: 'plate', draggable: false, selectable: false, focusable: false, width: p.width, height: p.height, style: { width: p.width, height: p.height }, data: { node: n.node, lane: n.lane, dim: n.dim, depth: n.depth, count: childCount.get(n.id) ?? 0 }, zIndex: Z_PLATE + n.depth };
+        const node: PlateNodeType = { ...base, type: 'plate', draggable: false, selectable: false, focusable: false, width: p.width, height: p.height, style: { width: p.width, height: p.height }, data: { node: n.node, network: n.network, lane: n.lane, dim: n.dim, depth: n.depth, count: childCount.get(n.id) ?? 0 }, zIndex: Z_PLATE + n.depth };
         return node;
       }
       if (n.kind === 'aggregate') {
         const node: AggregateNodeType = { ...base, type: 'aggregate', width: n.width, height: n.height, style: { width: n.width, height: n.height }, zIndex: Z_CARD, data: { ...n.aggregate!, dim: n.dim, traffic: n.traffic, depth: n.depth, index: index++ } };
         return node;
       }
-      const node: ResourceNodeType = { ...base, type: 'resource', width: n.width, height: n.height, style: { width: n.width, height: n.height }, selected: n.id === selectedId, zIndex: n.id === selectedId ? Z_CARD + 1 : Z_CARD, data: { node: n.node!, dim: n.dim, traffic: n.traffic, depth: n.depth, index: index++, alarms: n.node!.alarms?.length ?? 0, changed: Boolean(changed[n.id]), ghost: Boolean(n.ghost) } };
+      const node: ResourceNodeType = { ...base, type: 'resource', width: n.width, height: n.height, style: { width: n.width, height: n.height }, selected: n.id === selectedId, zIndex: n.id === selectedId ? Z_CARD + 1 : Z_CARD, data: { node: n.node!, network: n.network!, dim: n.dim, traffic: n.traffic, depth: n.depth, index: index++, alarms: n.node!.alarms?.length ?? 0, changed: Boolean(changed[n.id]), ghost: Boolean(n.ghost) } };
       return node;
     });
     const hasMetrics = Boolean(metrics && Object.keys(metrics.traffic).length);
@@ -267,7 +268,7 @@ function TopologyInner() {
           <div className="empty-card">
             <div className="empty-title">{query ? uiText`'${query}'에 맞는 자원이 없습니다` : statusFilter ? uiText('선택한 상태에 맞는 자원이 없습니다') : tagFilters.length ? uiText('선택한 태그를 가진 자원이 없습니다') : uiText('표시할 자원이 없습니다')}</div>
             <div className="empty-sub">
-              {scene.hiddenMatches > 0
+              {networkFilter ? uiText('망 구분과 외부 접근 경로를 포함한 필터 조건을 확인하세요.') : scene.hiddenMatches > 0
                 ? uiText('다른 필터로 가려진 자원이 있습니다. 유형·상태·태그 필터를 조정하세요.')
                 : uiText('검색어를 바꾸거나 유형·상태·태그 필터를 조정하세요.')}
             </div>

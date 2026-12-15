@@ -167,6 +167,7 @@ async function run(ctx: CollectorContext) {
         상태: state,
         '프라이빗 IP': i.PrivateIpAddress ?? null,
         '퍼블릭 IP': i.PublicIpAddress ?? null,
+        _ipv6: Boolean(i.Ipv6Address || i.NetworkInterfaces?.some(eni => eni.SubnetId === i.SubnetId && eni.Ipv6Addresses?.some(a => a.Ipv6Address))),
         가용영역: i.Placement?.AvailabilityZone ?? null,
         AMI: i.ImageId ?? null,
         플랫폼: i.PlatformDetails ?? i.Platform ?? null,

@@ -8,6 +8,8 @@ import { TypeIcon } from '../components/TypeIcon';
 import { StatusDot } from '../components/StatusDot';
 import { fmtNumber, fmtProp, fmtRelative } from '../components/format';
 import { ChevronDown, LocateFixed } from 'lucide-react';
+import { matchesNetwork, networkIndex } from '../model/network';
+import { NetworkBadges } from '../components/NetworkBadges';
 import { matchesTags } from '../model/tags';
 
 const PAGE = 24;
@@ -24,6 +26,8 @@ export function TypeView() {
   const graph = useStore((s) => s.graph);
   const metrics = useStore((s) => s.metrics);
   const query = useStore((s) => s.query);
+  const networkFilter = useStore((s) => s.networkFilter);
+  const network = graph && networkIndex(graph);
   const statusFilter = useStore((s) => s.statusFilter);
   const categories = useStore((s) => s.categories);
   const hiddenTypes = useStore((s) => s.hiddenTypes);
@@ -45,6 +49,7 @@ export function TypeView() {
     const byType = new Map<ResourceType, ResourceNode[]>();
     for (const n of graph?.nodes ?? []) {
       if (!categories[n.category] || hiddenTypes.has(n.type)) continue;
+      if (networkFilter && !matchesNetwork(network!.get(n.id)!, networkFilter)) continue;
       if (statusFilter && n.status !== statusFilter) continue;
       if (!matchesTags(n, tagFilters)) continue;
       if (q && !(n.name.toLowerCase().includes(q) || n.nativeId.toLowerCase().includes(q) || Object.values(n.props).some((v) => typeof v === 'string' && v.toLowerCase().includes(q)))) continue;
@@ -59,7 +64,7 @@ export function TypeView() {
       });
     }
     return byType;
-  }, [graph, categories, hiddenTypes, tagFilters, q, sortBy, metrics, statusFilter]);
+  }, [graph, categories, hiddenTypes, tagFilters, q, sortBy, metrics, statusFilter, network, networkFilter]);
 
   if (!graph) return null;
   const total = [...groups.values()].reduce((a, l) => a + l.length, 0);
@@ -123,6 +128,7 @@ export function TypeView() {
                               <button type="button" className="tv-locate" title={uiText("지도에서 보기")} aria-label={uiText`${n.name} 지도에서 보기`} onClick={(e) => { e.stopPropagation(); locate(n.id); }}>
                                 <LocateFixed size={13} />
                               </button>
+                              <NetworkBadges info={network!.get(n.id)!}/>
                             </td>
                             <td className="mono tv-id" title={n.arn ?? n.nativeId}>{n.nativeId.length > 36 ? `…${n.nativeId.slice(-34)}` : n.nativeId}</td>
                             <td><StatusDot status={n.status} showLabel label={n.statusLabel ?? undefined} /></td>

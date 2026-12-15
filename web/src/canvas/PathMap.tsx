@@ -7,6 +7,7 @@ import { EDGE_KIND_LABEL, TYPE_META } from '../model/types';
 import { securityRows } from '../model/security';
 import { pathIndex, pathTree, placement, startFor, type PathPoint } from '../layout/paths';
 import { TypeBadge } from '../components/TypeIcon';
+import { NetworkBadges } from '../components/NetworkBadges';
 import { StatusDot } from '../components/StatusDot';
 import { IsoResource } from './IsoResource';
 import { PathViewport } from './PathViewport';
@@ -67,6 +68,7 @@ export function PathMap({space,modes,openPolicy}:{space:boolean;modes:ReactNode;
   const categories = useStore(s=>s.categories);
   const hiddenTypes = useStore(s=>s.hiddenTypes);
   const query = useStore(s=>s.query);
+  const networkFilter = useStore(s=>s.networkFilter);
   const statusFilter = useStore(s=>s.statusFilter);
   const tagFilters = useStore(s=>s.tagFilters);
   const tagNeighbors = useStore(s=>s.tagNeighbors);
@@ -74,8 +76,8 @@ export function PathMap({space,modes,openPolicy}:{space:boolean;modes:ReactNode;
   const [root,setRoot] = useState('');
   const [branch,setBranch] = useState('');
   const [security,setSecurity] = useState(true);
-  const index = useMemo(()=>pathIndex({graph,selectedId:selected,overlays,categories,hiddenTypes,query,statusFilter,tagFilters,tagNeighbors,expanded:new Set()}),
-    [graph,selected,overlays,categories,hiddenTypes,query,statusFilter,tagFilters,tagNeighbors]);
+  const index = useMemo(()=>pathIndex({graph,selectedId:selected,overlays,categories,hiddenTypes,query,statusFilter,networkFilter,tagFilters,tagNeighbors,expanded:new Set()}),
+    [graph,selected,overlays,categories,hiddenTypes,query,statusFilter,networkFilter,tagFilters,tagNeighbors]);
   const pins = useMemo(()=>securityPins(graph),[graph,language]);
   const { choices, next, byId } = index;
   const first = choices[0];
@@ -94,7 +96,7 @@ export function PathMap({space,modes,openPolicy}:{space:boolean;modes:ReactNode;
     setRoot(pathTree(index,upstream).points.some(p=>p.node.id===selected) ? upstream : selected);
   },[selected,tree,focus,byId,index]);
   const choose = (id:string) => { select(undefined); setRoot(id); setBranch(''); };
-  const rowH = space ? 208 : 156;
+  const rowH = space ? 234 : 172;
   const cy = (point:PathPoint) => point.row * rowH + (space ? 90 : 92);
   const width = (tree?.columns ?? 1)*STEP - 24;
   const height = (tree?.rows ?? 1)*rowH + (space ? 8 : 38);
@@ -124,6 +126,7 @@ export function PathMap({space,modes,openPolicy}:{space:boolean;modes:ReactNode;
       <button type="button" className="path-card nopan" data-type={n.type} title={name(n)} aria-pressed={selected===n.id} onClick={show}>
         {space ? <IsoResource node={n}/> : <TypeBadge type={n.type}/>}
         <span className="path-name"><small>{uiText(TYPE_META[n.type].short)}{missing && ' · '+uiText('숨김')}</small><b>{n.name}</b></span>
+        <NetworkBadges info={index.network.get(n.id)!}/>
         <StatusDot status={n.status} label={n.statusLabel}/>
       </button>
       {security && badges.length>0 && <div className="path-pins nopan">
