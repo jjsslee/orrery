@@ -1,9 +1,11 @@
+import { useLayoutEffect, useRef, useState } from 'react';
 import { uiText, useLanguage, setLanguage } from '../i18n';
 import { ViewTour } from '../components/ViewTour';
 import { validCleanup } from '../model/cleanup';
 import { TopologyGuide } from '../components/TopologyGuide';
 import { SsoLogin } from './SsoLogin';
-import { Activity, Eye, Moon, Radio, RotateCw, Sun, SlidersHorizontal } from 'lucide-react';
+import { GraphMetrics } from './GraphMetrics';
+import { ChevronLeft, ChevronRight, Eye, Moon, Radio, RotateCw, Sun, SlidersHorizontal } from 'lucide-react';
 import { useStore } from '../model/store';
 import { Dropdown } from '../components/Dropdown';
 import { BrandMark } from '../components/Brand';
@@ -22,15 +24,39 @@ export function TopBar({ filtersOpen = false, onToggleFilters }: { filtersOpen?:
   const loading = useStore((s) => s.loading);
   const view = useStore((s) => s.view);
   const setup = useStore((s) => s.setup);
+  const accountLabel = loading.error ? uiText('계정 확인 실패')
+    : setup === 'needed' ? uiText('프로필 없음')
+    : setup === 'done' && !region ? uiText('리전 선택') : uiText('계정 확인 중');
   const tourReady = setup === 'done' && profile && region && !loading.active && !loading.error &&
-    (view === 'monitoring' || (view === 'pipelines' ? identity : graph));
+    (view === 'monitoring' || view === 'pipelines' ? identity : graph);
   const theme = useStore((s) => s.theme);
   const live = useStore((s) => s.live);
   const liveBusy = useStore((s) => s.liveBusy);
   const statusError = useStore((s) => s.statusError);
-  const metricsLoading = useStore((s) => s.metricsLoading);
   const liveStatusAt = useStore((s) => s.liveStatusAt);
-  const { setProfile, setRegion, load, setView, setTheme, setLive, loadMetrics, reconnect } = useStore.getState();
+  const tabs = useRef<HTMLDivElement>(null);
+  const [previous, setPrevious] = useState(false);
+  const [next, setNext] = useState(false);
+  useLayoutEffect(() => {
+    const list = tabs.current!;
+    const measure = () => {
+      setPrevious(list.scrollLeft > 1);
+      setNext(list.scrollWidth - list.clientWidth - list.scrollLeft > 1);
+    };
+    const observer = new ResizeObserver(() => {
+      list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      measure();
+    });
+    observer.observe(list);
+    for (const tab of list.children) observer.observe(tab);
+    list.addEventListener('scroll', measure);
+    return () => { observer.disconnect(); list.removeEventListener('scroll', measure); };
+  }, [language, view]);
+  const scrollTabs = (direction: number) => {
+    const list = tabs.current!;
+    list.scrollBy({ left: direction * Math.max(100, list.clientWidth - 80) });
+  };
+  const { setProfile, setRegion, load, setView, setTheme, setLive, reconnect } = useStore.getState();
 
   return (
     <header className="topbar">
@@ -41,13 +67,17 @@ export function TopBar({ filtersOpen = false, onToggleFilters }: { filtersOpen?:
           <span className="brand-tag">{uiText("AWS 자원 관계 지도")}</span>
         </div>
 
-        <div className="topbar-center" role="tablist" aria-label={uiText("보기")}>
-          <button type="button" role="tab" aria-selected={view === 'topology'} className={`seg ${view === 'topology' ? 'on' : ''}`} onClick={() => setView('topology')}>{uiText("토폴로지")}</button>
-          <button type="button" role="tab" aria-selected={view === 'types'} className={`seg ${view === 'types' ? 'on' : ''}`} onClick={() => setView('types')}>{uiText("유형별")}</button>
-          <button type="button" role="tab" aria-selected={view === 'monitoring'} className={`seg ${view === 'monitoring' ? 'on' : ''}`} onClick={() => setView('monitoring')}>{uiText("모니터링")}</button>
-          <button type="button" role="tab" aria-selected={view === 'pipelines'} className={`seg ${view === 'pipelines' ? 'on' : ''}`} onClick={() => setView('pipelines')}>CodePipeline</button>
-          <button type="button" role="tab" aria-selected={view === 'security'} className={`seg ${view === 'security' ? 'on' : ''}`} onClick={() => setView('security')}>{uiText('보안')}</button>
-          <button type="button" role="tab" aria-selected={view === 'cleanup'} className={`seg ${view === 'cleanup' ? 'on' : ''}`} onClick={() => setView('cleanup')}>{uiText("정리 후보")}</button>
+        <div className="topbar-tabs">
+          {previous && <button type="button" aria-label={uiText('이전 탭 표시')} className="tabs-prev" onClick={() => scrollTabs(-1)}><ChevronLeft size={16} /></button>}
+          <div className="topbar-center" ref={tabs} role="tablist" aria-label={uiText("보기")}>
+            <button type="button" role="tab" aria-selected={view === 'topology'} className={`seg ${view === 'topology' ? 'on' : ''}`} onClick={() => setView('topology')}>{uiText("토폴로지")}</button>
+            <button type="button" role="tab" aria-selected={view === 'types'} className={`seg ${view === 'types' ? 'on' : ''}`} onClick={() => setView('types')}>{uiText("유형별")}</button>
+            <button type="button" role="tab" aria-selected={view === 'monitoring'} className={`seg ${view === 'monitoring' ? 'on' : ''}`} onClick={() => setView('monitoring')}>{uiText("모니터링")}</button>
+            <button type="button" role="tab" aria-selected={view === 'pipelines'} className={`seg ${view === 'pipelines' ? 'on' : ''}`} onClick={() => setView('pipelines')}>CodePipeline</button>
+            <button type="button" role="tab" aria-selected={view === 'security'} className={`seg ${view === 'security' ? 'on' : ''}`} onClick={() => setView('security')}>{uiText('보안')}</button>
+            <button type="button" role="tab" aria-selected={view === 'cleanup'} className={`seg ${view === 'cleanup' ? 'on' : ''}`} onClick={() => setView('cleanup')}>{uiText("정리 후보")}</button>
+          </div>
+          {next && <button type="button" aria-label={uiText('다음 탭 표시')} className="tabs-next" onClick={() => scrollTabs(1)}><ChevronRight size={16} /></button>}
         </div>
 
         <div className="topbar-spacer" />
@@ -90,7 +120,7 @@ export function TopBar({ filtersOpen = false, onToggleFilters }: { filtersOpen?:
             options={(regions.length ? regions : region ? [region] : []).map((r) => ({ value: r, label: r }))}
           />
           <div className="identity" title={identity?.arn ?? ''}>
-            {identity ? <span className="mono identity-account">{maskAccount(identity.account)}</span> : <span className="muted identity-account">{uiText("계정 확인 중")}</span>}
+            {identity ? <span className="mono identity-account">{maskAccount(identity.account)}</span> : <span className="muted identity-account">{accountLabel}</span>}
             <button type="button" className="link-btn" onClick={() => void reconnect()} disabled={!profile || loading.active} title={uiText("AWS 자격증명과 계정을 다시 확인하고 캐시를 분리합니다")}>{uiText("다시 연결")}</button>
           </div>
           <SsoLogin />
@@ -112,15 +142,16 @@ export function TopBar({ filtersOpen = false, onToggleFilters }: { filtersOpen?:
           {live && <span className="live-dot" aria-hidden />}
           {live && liveStatusAt && <span className="live-when tnum">{fmtRelative(liveStatusAt)}</span>}
         </button>
-        {uiText(statusError ?? '') && <span role="status" className="muted" title={uiText(statusError ?? '')}>{uiText("조회 문제 · 이전 상태 포함")}</span>}
-        <button type="button" className="btn" onClick={() => void loadMetrics(true)} disabled={!graph || metricsLoading} aria-label={metricsLoading ? uiText('지표 조회 중') : uiText('전체 지표 조회')} title={uiText("현재 구성의 전체 자원 CloudWatch 지표를 조회합니다. 비용이 발생할 수 있습니다.")}><Activity size={14} className={metricsLoading ? 'spin' : ''} aria-hidden /><span>{metricsLoading ? uiText('지표 조회 중') : uiText('전체 지표 조회')}</span></button>
+        {graph && statusError && <span role="status" className="muted" title={uiText(statusError)}>{uiText("조회 문제 · 이전 상태 포함")}</span>}
         <button type="button" className="btn" onClick={() => void load(true)} disabled={loading.active} aria-label={graph ? uiText`다시 수집 · ${fmtRelative(graph.collectedAt)}` : uiText('수집')} title={uiText("캐시를 무시하고 구성을 다시 수집합니다")}>
           <RotateCw size={14} className={loading.active ? 'spin' : ''} />
-          <span>{graph ? uiText`다시 수집 · ${fmtRelative(graph.collectedAt)}` : uiText('수집')}</span>
+          <span className="collect-label">{graph ? uiText`다시 수집 · ${fmtRelative(graph.collectedAt)}` : uiText('수집')}</span>
+          <span className="collect-short">{graph ? uiText('다시 수집') : uiText('수집')}</span>
         </button>
         </>}
 
       </div>
+      {graph && (view === 'topology' || view === 'types' || view === 'security') && <GraphMetrics graph={graph}/>}
     </header>
   );
 }

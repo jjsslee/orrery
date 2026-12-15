@@ -17,7 +17,8 @@ export function Cleanup(){
 }
 export function CleanupWorkspace({graph,generation}:{graph:ResourceGraph;generation:number}){
   useLanguage();
- const snapshot=validCleanup(graph);
+ const nodes=useMemo(()=>new Map(graph.nodes.map(n=>[n.id,n])),[graph]);
+ const snapshot=useMemo(()=>validCleanup(graph,nodes),[graph,nodes]);
  const [query,setQuery]=useState(''),[rule,setRule]=useState(''),[filter,setFilter]=useState('all'),[limit,setLimit]=useState(60);
  const [histories,setHistories]=useState<Record<string,CleanupHistory>>({}),[errors,setErrors]=useState<Record<string,string>>({});
  const [selected,setSelected]=useState<string>();
@@ -26,7 +27,6 @@ export function CleanupWorkspace({graph,generation}:{graph:ResourceGraph;generat
  const abort=useRef<AbortController|undefined>(undefined);
  const loading=useStore(s=>s.loading.active);
  useEffect(()=>()=>abort.current?.abort(),[]);
- const nodes=useMemo(()=>new Map(graph.nodes.map(n=>[n.id,n])),[graph]);
  const findings=snapshot?.findings??[];
  const counts={review:0,recent:0,insufficient:0,pending:0};
  for(const finding of findings)counts[histories[finding.id]?.verdict??'pending']++;
@@ -61,6 +61,7 @@ export function CleanupWorkspace({graph,generation}:{graph:ResourceGraph;generat
  return <section className="cleanup-workspace" aria-label={uiText("정리 후보 점검")}>
   <header className="cleanup-heading"><div><h1>{uiText("정리 후보")}</h1><p>{uiText("현재 상태와 최근 30일의 관리 이력을 함께 확인합니다.")}</p><small>{graph.account} / {graph.region} {uiText(" · 구성 확인 ")}{date(graph.collectedAt)}</small></div><button className="cleanup-button" onClick={refresh} disabled={loading}><RotateCw size={14}/>{uiText("구성 다시 수집")}</button></header>
   {!snapshot?<div className="cleanup-notice" role="status">{uiText("점검 근거가 없거나 현재 계정과 일치하지 않습니다. 구성을 다시 수집하세요.")}</div>:<>
+   {snapshot.stoppedEc2Changed&&<div className="cleanup-notice" role="status">{uiText("EC2 상태가 달라져 중지 후보에서 제외했습니다. 구성을 다시 수집해 확인하세요.")}</div>}
    <div className="cleanup-counts"><span><strong>{counts.review}</strong>{uiText("정리 검토 후보")}</span><span><strong>{counts.pending}</strong>{uiText("이력 분석 전")}</span><span><strong>{counts.insufficient}</strong>{uiText("근거 부족")}</span><span><strong>{counts.recent}</strong>{uiText("최근 활동·변경")}</span></div>
    <div className="cleanup-toolbar"><label className="cleanup-search"><Search size={15}/><input aria-label={uiText("점검 자원 검색")} placeholder={uiText("자원 이름·ID 검색")} value={query} onChange={e=>{setQuery(e.target.value);setLimit(60)}}/></label><select aria-label={uiText("점검 유형")} value={rule} onChange={e=>{setRule(e.target.value);setLimit(60)}}><option value="">{uiText("전체 유형")}</option>{Object.entries(CLEANUP_RULES).map(([key,value])=><option key={key} value={key}>{uiText(value.label)}</option>)}</select><select aria-label={uiText("판정 결과")} value={filter} onChange={e=>{setFilter(e.target.value);setLimit(60)}}><option value="all">{uiText("전체 점검 자원")}</option><option value="pending">{uiText("이력 분석 전")}</option>{Object.entries(VERDICT_LABEL).map(([key,value])=><option key={key} value={key}>{uiText(value)}</option>)}</select><button className="cleanup-button" disabled={!!busy||loading||!filtered.length} onClick={()=>void analyze(filtered)}>{uiText("목록 이력 조회·30일 분석 (")}{Math.min(20,filtered.length)}{uiText("개)")}</button>{busy&&<button className="cleanup-button" onClick={stop}>{uiText("분석 중단")}</button>}</div>
    <p className="cleanup-analysis-note">{uiText("버튼을 누를 때만 CloudTrail 관리 이벤트를 조회합니다. 판정은 최근 30일, 시작 시점 탐색은 최대 90일입니다. 자원당 최대 10페이지·500건, 목록은 한 번에 최대 20개입니다. 애플리케이션 로그·CloudWatch 사용량 지표는 조회하지 않습니다. 성공한 분석은 5분간 재사용하며 화면을 벗어나면 진행 중인 목록 분석을 멈춥니다.")}</p>

@@ -7,7 +7,7 @@ import { RDSClient, paginateDescribeDBClusters, paginateDescribeDBInstances, typ
 import type { ResourceEdge, ResourceNode } from '@orrery/shared';
 import type { Collector, CollectorContext } from './types.ts';
 import { edge, iso, nid, statusFromState, tagsToRecord } from './ids.ts';
-import { collect, errMsg } from './util.ts';
+import { attempt, collect } from './util.ts';
 
 function instanceParent(i: DBInstance): string | undefined {
   const group = i.DBSubnetGroup;
@@ -22,15 +22,12 @@ async function run(ctx: CollectorContext) {
   const edges: ResourceEdge[] = [];
 
   const [instances, clusters] = await Promise.all([
-    collect(paginateDescribeDBInstances({ client: rds }, {}), (p) => p.DBInstances),
-    collect(paginateDescribeDBClusters({ client: rds }, {}), (p) => p.DBClusters).catch((err) => {
-      ctx.log(`[rds] DescribeDBClusters 실패: ${errMsg(err)}`);
-      return [];
-    }),
+    attempt(ctx, 'rds DescribeDBInstances', () => collect(paginateDescribeDBInstances({ client: rds }, {}), (p) => p.DBInstances)),
+    attempt(ctx, 'rds DescribeDBClusters', () => collect(paginateDescribeDBClusters({ client: rds }, {}), (p) => p.DBClusters)),
   ]);
 
   const vpcByCluster = new Map<string, string>();
-  for (const i of instances) {
+  for (const i of instances ?? []) {
     if (!i.DBInstanceIdentifier) continue;
     const id = i.DBInstanceIdentifier;
     if (i.DBClusterIdentifier && i.DBSubnetGroup?.VpcId) vpcByCluster.set(i.DBClusterIdentifier, i.DBSubnetGroup.VpcId);
@@ -70,7 +67,7 @@ async function run(ctx: CollectorContext) {
     }
   }
 
-  for (const c of clusters) {
+  for (const c of clusters ?? []) {
     if (!c.DBClusterIdentifier) continue;
     const id = c.DBClusterIdentifier;
     const members = c.DBClusterMembers ?? [];

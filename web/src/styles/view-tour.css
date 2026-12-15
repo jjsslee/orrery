@@ -33,3 +33,5 @@ body:has(.view-tour[open]) .stage > * { scroll-padding-block: 14px; }
 @media (max-width: 820px) {
   body:has(.view-tour[open]) :is(.inspector, .filters-open .rail, .rail-backdrop) { visibility: hidden; }
 }
+
+.topbar-main .tour-trigger.unseen { border-color:var(--focus); color:var(--ink); background:var(--select-bg); }

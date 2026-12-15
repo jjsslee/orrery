@@ -3,11 +3,54 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { api } from '../api/client';
 import { useMonitoring, matchingAlarms, monitoringWindow } from './monitoring';
+import { createMonitoringWorkspaceRequests } from './monitoring-workspace';
 import { MONITORING_RESOURCE_TYPES } from '@orrery/shared';
 import type { AlarmRecord, MonitoringAlarmSnapshot } from '@orrery/shared';
 const scope = { source: 'profile:test', account: 'dummy-account', region: 'test-region' };
 const observation = { attemptedAt: '2026-10-23T00:00:00Z', succeededAt: '2026-10-23T00:00:00Z' };
 const alarm = (state: AlarmRecord['state']): AlarmRecord => ({ name: 'fixture', state, type: 'composite', region: scope.region, metrics: [], mapping: 'unresolved', resourceKeys: [] });
+
+test('reselecting a period keeps its chart and timestamp, changing it schedules one query', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const initial = useMonitoring.getState();
+  useMonitoring.setState({ ...useMonitoring.getInitialState(), workspaceActive: true, profile: 'demo', region: scope.region, selectedResources: ['demo'] });
+  let calls = 0;
+  const controller = createMonitoringWorkspaceRequests({
+    ready: () => true, subscribe: useMonitoring.subscribe,
+    key: () => { const s = useMonitoring.getState(); return JSON.stringify([s.range, s.customStart, s.customEnd]); },
+    run: async () => {
+      calls++;
+      useMonitoring.setState({ metrics: { scope, collectedAt: observation.attemptedAt, range: { startTime: observation.attemptedAt, endTime: observation.succeededAt }, queryCount: 1, requestCount: 1, maxRequests: 10, series: { demo: [] } } });
+    },
+  });
+  try {
+    controller.start();
+    t.mock.timers.tick(300);
+    const first = useMonitoring.getState().metrics;
+    assert.ok(first);
+    useMonitoring.getState().setRange('3h');
+    t.mock.timers.tick(850);
+    assert.equal(useMonitoring.getState().metrics, first);
+    assert.equal(calls, 1);
+    useMonitoring.getState().setRange('1h');
+    assert.equal(useMonitoring.getState().metrics, undefined);
+    t.mock.timers.tick(850);
+    assert.equal(calls, 2);
+    const dates = { customStart: '2026-10-22T00:00', customEnd: '2026-10-22T01:00' };
+    useMonitoring.getState().setRange('custom', dates);
+    t.mock.timers.tick(850);
+    const custom = useMonitoring.getState().metrics;
+    useMonitoring.getState().setRange('custom');
+    useMonitoring.getState().setCustomTime('customStart', dates.customStart);
+    t.mock.timers.tick(850);
+    assert.equal(useMonitoring.getState().metrics, custom);
+    assert.equal(calls, 3);
+    useMonitoring.getState().setRange('custom', { ...dates, customEnd: '2026-10-22T00:30' });
+    assert.equal(useMonitoring.getState().metrics, undefined);
+    t.mock.timers.tick(850);
+    assert.equal(calls, 4);
+  } finally { controller.stop(); useMonitoring.setState(initial, true); t.mock.timers.reset(); }
+});
 test('independent alarms preserve unlinked composites and refresh selected detail', async () => {
   const original = { ...api }; let state: AlarmRecord['state'] = 'ALARM';
   api.monitoringAlarms = async () => ({ scope, observation, complete: true, alarms: [alarm(state)] }); api.monitoringHistory = async () => ({ scope, items: [], observation });
@@ -74,6 +117,95 @@ test('workspace entry discovers all supported resource types with zero paid metr
  api.monitoringResources=async(_p,_r,type)=>{types.push(type);return {scope,observation,complete:true,types:[type],resources:[]};};
  api.monitoringAlarms=async()=>({scope,observation,complete:true,alarms:[]});api.monitoringMetrics=async()=>{metrics++;throw new Error('must not run');};
  try {useMonitoring.getState().activate('test',scope.region);await new Promise(resolve => setImmediate(resolve));assert.deepEqual(types,MONITORING_RESOURCE_TYPES.map(([type])=>type));assert.equal(metrics,0);}finally{useMonitoring.getState().deactivate();Object.assign(api,original);}
+});
+
+test('alarm mapping runs at entry and after the final type, retaining partial discovery failures', async () => {
+  const original = { ...api };
+  const old = useMonitoring.getState();
+  try {
+    for (const partial of [false, true]) {
+      const loaded: string[] = [], alarmCalls: number[] = [];
+      api.monitoringResources = async (_profile, _region, type) => {
+        loaded.push(type);
+        if (partial && type === 'sqs-queue') throw new Error('fixture denied');
+        return { scope, observation, complete: true, types: [type], resources: [] };
+      };
+      api.monitoringAlarms = async () => {
+        alarmCalls.push(loaded.length);
+        const keys = loaded.includes('target-group') ? ['last'] : [];
+        return { scope, observation, complete: true, alarms: [{ ...alarm('ALARM'), resourceKeys: keys }] };
+      };
+      useMonitoring.getState().activate('demo', scope.region);
+      await new Promise(resolve => setImmediate(resolve));
+      const m = useMonitoring.getState();
+      assert.deepEqual(alarmCalls, [0, MONITORING_RESOURCE_TYPES.length]);
+      assert.deepEqual(m.alarms?.alarms[0].resourceKeys, ['last']);
+      assert.equal(m.resourceCoverage['sqs-queue']?.complete, !partial);
+      assert.equal(m.resourceCoverage['target-group']?.complete, true);
+      assert.equal(m.resources?.complete, !partial);
+      assert.equal(m.resourceLoading, false);
+      m.deactivate();
+    }
+  } finally { useMonitoring.setState(old, true); Object.assign(api, original); }
+});
+
+test('superseded and closed inventory batches cannot request a trailing remap', async () => {
+  const original = { ...api };
+  const old = useMonitoring.getState();
+  let calls = 0;
+  const pending: Array<() => void> = [];
+  api.monitoringAlarms = async () => { calls++; return { scope, observation, complete: true, alarms: [] }; };
+  api.monitoringResources = async (_profile, _region, type) => {
+    if (type === 'sqs-queue') await new Promise<void>(resolve => pending.push(resolve));
+    return { scope, observation, complete: true, types: [type], resources: [] };
+  };
+  try {
+    useMonitoring.setState({ profile: 'demo', region: scope.region, workspaceActive: true });
+    const batch = () => useMonitoring.getState().loadResourceTypes(['lambda', 'sqs-queue'], true);
+    const previous = batch();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(useMonitoring.getState().resourceLoading, true);
+    const current = batch();
+    await new Promise(resolve => setImmediate(resolve));
+    pending.shift()!();
+    await previous;
+    assert.equal(calls, 0);
+    pending.shift()!();
+    await current;
+    assert.equal(calls, 1);
+    const left = batch();
+    await new Promise(resolve => setImmediate(resolve));
+    useMonitoring.getState().deactivate();
+    pending.shift()!();
+    await left;
+    assert.equal(calls, 1);
+  } finally { useMonitoring.getState().deactivate(); useMonitoring.setState(old, true); Object.assign(api, original); }
+});
+
+test('the final remap waits for a forced alarm refresh and is discarded on departure', async () => {
+  const original = { ...api };
+  const old = useMonitoring.getState();
+  try {
+    for (const leave of [false, true]) {
+      const calls: boolean[] = [];
+      let release!: () => void;
+      api.monitoringResources = async (_profile, _region, type) => ({ scope, observation, complete: true, types: [type], resources: [] });
+      api.monitoringAlarms = async (_profile, _region, refresh) => {
+        calls.push(!!refresh);
+        if (refresh) await new Promise<void>(resolve => { release = resolve; });
+        return { scope, observation, complete: true, alarms: [] };
+      };
+      useMonitoring.setState({ profile: 'demo', region: scope.region, workspaceActive: true });
+      const refresh = useMonitoring.getState().loadAlarms(true);
+      const discovery = useMonitoring.getState().loadResourceTypes(['lambda'], true);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.deepEqual(calls, [true]);
+      if (leave) useMonitoring.getState().deactivate();
+      release();
+      await Promise.all([refresh, discovery]);
+      assert.deepEqual(calls, leave ? [true] : [true, false]);
+    }
+  } finally { useMonitoring.getState().deactivate(); useMonitoring.setState(old, true); Object.assign(api, original); }
 });
 
 test('selection starts debounced metrics while remaining resource types and relationship lookup are still pending',async()=>{

@@ -1,14 +1,14 @@
 import { locale, uiText, useLanguage } from '../i18n';
 import { useMemo, useState } from 'react';
-import type { ResourceNode, ResourceType, Status } from '@orrery/shared';
-import { CATEGORY_LABEL, STATUS_LABEL } from '@orrery/shared';
+import type { MetricSeries, ResourceNode, ResourceType, Status } from '@orrery/shared';
+import { CATEGORY_LABEL, STATUS_LABEL, GRAPH_METRIC_WINDOW, queriesForNode } from '@orrery/shared';
 import { useStore } from '../model/store';
 import { CATEGORY_ORDER, STATUS_ORDER, TYPES_BY_CATEGORY, TYPE_META } from '../model/types';
 import { TypeIcon } from '../components/TypeIcon';
 import { StatusDot } from '../components/StatusDot';
 import { fmtNumber, fmtProp, fmtRelative } from '../components/format';
 import { ChevronDown, LocateFixed } from 'lucide-react';
-import { matchesTags } from '../model/tags';
+import { matchesResource } from '../model/resourceSearch';
 
 const PAGE = 24;
 
@@ -19,9 +19,33 @@ function MiniTrend({ points, color }: { points: number[]; color: string }) {
   return <svg className="trend" width={w} height={h} aria-hidden><path d={d} fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" /></svg>;
 }
 
+function PrimaryMetric({ node, series, failed }: { node: ResourceNode; series?: MetricSeries[]; failed: boolean }) {
+  const spec = queriesForNode(node)[0]?.spec;
+  if (!spec) return <span className="muted">{uiText('미지원')}</span>;
+  // Batch completion order is independent of catalogue order.
+  const value = series?.find(s => s.name === spec.metric);
+  const duration = value?.startTime && value.endTime ? (Date.parse(value.endTime) - Date.parse(value.startTime)) / 1000 : 0;
+  const seconds = duration || spec.window || GRAPH_METRIC_WINDOW;
+  const period = seconds % 86400 === 0 ? uiText`${seconds / 86400}일` : uiText`${seconds / 3600}시간`;
+  const state = !value ? (failed || series ? uiText('조회 오류') : uiText('미조회'))
+    : value.status === 'error' ? uiText('조회 오류') : value.status === 'partial' ? uiText('부분 결과')
+    : value.status === 'empty' || value.latest == null ? uiText('데이터 없음') : '';
+  return <>
+    <div className="tv-metric-label">{uiText(value?.label ?? spec.label)} · {period}</div>
+    <div className="tv-metric-value">
+      {value && value.latest != null && value.status !== 'error' && <>
+        {!state && <MiniTrend points={value.points.map(p => p.v)} color={`var(--cat-${node.category})`} />}
+        <span className="tnum tv-latest">{fmtNumber(value.latest, value.unit)}</span>
+      </>}
+      {state && <span title={value?.messages?.[0] || value?.errorCode || value?.awsStatus}>{state}</span>}
+    </div>
+  </>;
+}
+
 export function TypeView() {
   useLanguage();
   const graph = useStore((s) => s.graph);
+  const failed = useStore(s => !!s.metricsError);
   const metrics = useStore((s) => s.metrics);
   const query = useStore((s) => s.query);
   const statusFilter = useStore((s) => s.statusFilter);
@@ -35,20 +59,14 @@ export function TypeView() {
   const [sortBy, setSortBy] = useState<'name' | 'status' | 'traffic'>('status');
 
   const q = query.trim().toLowerCase();
-  const degree = useMemo(() => {
-    const d = new Map<string, number>();
-    for (const e of graph?.edges ?? []) { d.set(e.source, (d.get(e.source) ?? 0) + 1); d.set(e.target, (d.get(e.target) ?? 0) + 1); }
-    return d;
-  }, [graph]);
-
   const groups = useMemo(() => {
     const byType = new Map<ResourceType, ResourceNode[]>();
     for (const n of graph?.nodes ?? []) {
       if (!categories[n.category] || hiddenTypes.has(n.type)) continue;
-      if (statusFilter && n.status !== statusFilter) continue;
-      if (!matchesTags(n, tagFilters)) continue;
-      if (q && !(n.name.toLowerCase().includes(q) || n.nativeId.toLowerCase().includes(q) || Object.values(n.props).some((v) => typeof v === 'string' && v.toLowerCase().includes(q)))) continue;
-      byType.set(n.type, [...(byType.get(n.type) ?? []), n]);
+      if (!matchesResource(n, q, tagFilters, statusFilter)) continue;
+      const list = byType.get(n.type) ?? [];
+      list.push(n);
+      byType.set(n.type, list);
     }
     const rank: Record<Status, number> = { critical: 0, warning: 1, healthy: 2, inactive: 3, unknown: 4 };
     for (const list of byType.values()) {
@@ -61,6 +79,18 @@ export function TypeView() {
     return byType;
   }, [graph, categories, hiddenTypes, tagFilters, q, sortBy, metrics, statusFilter]);
 
+  const { degree, links } = useMemo(() => {
+    const degree = new Map<string, number>();
+    for (const rows of groups.values()) for (const n of rows) degree.set(n.id, 0);
+    let links = 0;
+    for (const { source, target } of graph?.edges ?? []) {
+      if (!degree.has(source) || !degree.has(target)) continue;
+      degree.set(source, degree.get(source)! + 1);
+      degree.set(target, degree.get(target)! + 1);
+      links++;
+    }
+    return { degree, links };
+  }, [graph, groups]);
   if (!graph) return null;
   const total = [...groups.values()].reduce((a, l) => a + l.length, 0);
   const statusTotals: Record<Status, number> = { healthy: 0, warning: 0, critical: 0, inactive: 0, unknown: 0 };
@@ -69,8 +99,8 @@ export function TypeView() {
   return (
     <div className="typeview">
       <div className="tv-summary">
-        <div className="tile"><div className="tile-value">{total.toLocaleString(locale())}</div><div className="tile-label">{uiText("자원")}</div></div>
-        <div className="tile"><div className="tile-value">{graph.edges.length.toLocaleString(locale())}</div><div className="tile-label">{uiText("관계")}</div></div>
+        <div className="tile"><div className="tile-value">{total.toLocaleString(locale())}</div><div className="tile-label">{q || tagFilters.length || statusFilter ? uiText("직접 일치") : uiText("자원")}</div></div>
+        <div className="tile"><div className="tile-value">{links.toLocaleString(locale())}</div><div className="tile-label">{uiText("결과 내 관계")}</div></div>
         <div className="tile st-critical"><div className="tile-value">{statusTotals.critical}</div><div className="tile-label">{uiText("위험")}</div></div>
         <div className="tile st-warning"><div className="tile-value">{statusTotals.warning}</div><div className="tile-label">{uiText("주의")}</div></div>
         <div className="tile"><div className="tile-value">{fmtRelative(graph.collectedAt)}</div><div className="tile-label">{uiText("마지막 수집")}</div></div>
@@ -108,12 +138,10 @@ export function TypeView() {
                   </header>
                   <table className="tv-table">
                     <thead>
-                      <tr><th>{uiText("이름")}</th><th>{uiText("식별자")}</th><th>{uiText("상태")}</th><th>{uiText(meta.keyProp ?? '속성')}</th><th>{uiText("관계")}</th><th>{uiText("최근 3시간")}</th></tr>
+                      <tr><th>{uiText("이름")}</th><th>{uiText("식별자")}</th><th>{uiText("상태")}</th><th>{uiText(meta.keyProp ?? '속성')}</th><th title={uiText("결과 내 관계")}>{uiText("관계")}</th><th>{uiText("주요 지표 · 조회 기간")}</th></tr>
                     </thead>
                     <tbody>
                       {list.slice(0, shown).map((n) => {
-                        const s = metrics?.series[n.id]?.[0];
-                        const tr = metrics?.traffic[n.id];
                         const keyVal = meta.keyProp ? n.props[meta.keyProp] : undefined;
                         return (
                           <tr key={n.id} className={n.id === selectedId ? 'selected' : ''} onClick={() => select(n.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') select(n.id); }}>
@@ -129,7 +157,7 @@ export function TypeView() {
                             <td className="tv-prop">{keyVal != null ? fmtProp(keyVal,meta.keyProp) : '–'}</td>
                             <td className="tnum">{degree.get(n.id) ?? 0}</td>
                             <td className="tv-trend">
-                              {s ? <><MiniTrend points={s.points.map((p) => p.v)} color={`var(--cat-${n.category})`} /><span className="tnum tv-latest">{fmtNumber(s.latest, s.unit)}</span></> : tr != null ? <span className="tnum">{(tr * 100).toFixed(0)}%</span> : <span className="muted">–</span>}
+                              <PrimaryMetric node={n} series={metrics?.series[n.id]} failed={failed}/>
                             </td>
                           </tr>
                         );

@@ -1,5 +1,5 @@
 import { uiText, useLanguage } from '../i18n';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Background, BackgroundVariant, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, MarkerType, Position,
   type Node, type NodeMouseHandler,
@@ -19,6 +19,7 @@ import { CATEGORY_ORDER, TYPE_META } from '../model/types';
 import type { ResourceType } from '@orrery/shared';
 import { Box, Map as MapIcon, Workflow } from 'lucide-react';
 import { PathMap } from './PathMap';
+import { activateFlowNode } from './nodeKeyboard';
 
 const nodeTypes = { resource: ResourceNode, plate: PlateNode, aggregate: AggregateNode };
 const edgeTypes = { flow: FlowEdge };
@@ -175,11 +176,12 @@ function TopologyInner() {
         const node: PlateNodeType = { ...base, type: 'plate', draggable: false, selectable: false, focusable: false, width: p.width, height: p.height, style: { width: p.width, height: p.height }, data: { node: n.node, lane: n.lane, dim: n.dim, depth: n.depth, count: childCount.get(n.id) ?? 0 }, zIndex: Z_PLATE + n.depth };
         return node;
       }
+      const action = { ...base, ariaRole: 'button' as const, focusable: true };
       if (n.kind === 'aggregate') {
-        const node: AggregateNodeType = { ...base, type: 'aggregate', width: n.width, height: n.height, style: { width: n.width, height: n.height }, zIndex: Z_CARD, data: { ...n.aggregate!, dim: n.dim, traffic: n.traffic, depth: n.depth, index: index++ } };
+        const node: AggregateNodeType = { ...action, type: 'aggregate', width: n.width, height: n.height, style: { width: n.width, height: n.height }, zIndex: Z_CARD, data: { ...n.aggregate!, dim: n.dim, traffic: n.traffic, depth: n.depth, index: index++ } };
         return node;
       }
-      const node: ResourceNodeType = { ...base, type: 'resource', width: n.width, height: n.height, style: { width: n.width, height: n.height }, selected: n.id === selectedId, zIndex: n.id === selectedId ? Z_CARD + 1 : Z_CARD, data: { node: n.node!, dim: n.dim, traffic: n.traffic, depth: n.depth, index: index++, alarms: n.node!.alarms?.length ?? 0, changed: Boolean(changed[n.id]), ghost: Boolean(n.ghost) } };
+      const node: ResourceNodeType = { ...action, type: 'resource', domAttributes: { 'aria-pressed': n.id === selectedId }, width: n.width, height: n.height, style: { width: n.width, height: n.height }, selected: n.id === selectedId, zIndex: n.id === selectedId ? Z_CARD + 1 : Z_CARD, data: { node: n.node!, dim: n.dim, traffic: n.traffic, depth: n.depth, index: index++, alarms: n.node!.alarms?.length ?? 0, changed: Boolean(changed[n.id]), ghost: Boolean(n.ghost) } };
       return node;
     });
     const hasMetrics = Boolean(metrics && Object.keys(metrics.traffic).length);
@@ -206,10 +208,27 @@ function TopologyInner() {
   const cardTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const hideCard = useCallback(() => { clearTimeout(cardTimer.current); setCard(undefined); }, []);
 
-  const onNodeClick = useCallback<NodeMouseHandler<Node>>((_, node) => {
+  const opener = useRef<{id:string; keyboard:boolean} | null>(null);
+  useLayoutEffect(() => {
+    const source = opener.current;
+    if (!source) return;
+    if (selectedId) {
+      if (source.keyboard) document.querySelector<HTMLButtonElement>('.inspector .insp-head button')?.focus({preventScroll:true});
+      source.keyboard = false;
+      return;
+    }
+    opener.current = null;
+    const el = container.current;
+    if (!el || (document.activeElement !== document.body && !el.contains(document.activeElement))) return;
+    const node = el.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(source.id)}"]`);
+    (node ?? el).focus({preventScroll:true});
+  }, [selectedId]);
+
+  const onNodeClick = useCallback<NodeMouseHandler<Node>>((event, node) => {
     hideCard();
     if (node.type === 'aggregate') { toggleExpanded(node.id); return; }
     if (node.type === 'plate') return;
+    if (node.id !== selectedId) opener.current = {id:node.id,keyboard:event.detail === 0};
     select(node.id === selectedId ? undefined : node.id);
   }, [select, selectedId, toggleExpanded, hideCard]);
 
@@ -227,7 +246,8 @@ function TopologyInner() {
   const onNodeLeave = useCallback(() => { hideCard(); hover(undefined); }, [hover, hideCard]);
 
   return (
-    <div className={`topology ${laying ? 'laying' : ''}`} ref={container}>
+    <div className={`topology ${laying ? 'laying' : ''}`} ref={container} tabIndex={-1}
+      onKeyDownCapture={event => { if (event.target instanceof HTMLElement) activateFlowNode(event, event.target); }}>
       <ReactFlow
         nodes={nodes}
         edges={edges}

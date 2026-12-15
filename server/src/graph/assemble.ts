@@ -10,6 +10,7 @@ import type { AlarmInfo, CollectorReport, EdgeKind, ResourceEdge, ResourceGraph,
 import type { CollectorOutput } from '../collectors/types.ts';
 import { edge, nid } from '../collectors/ids.ts';
 
+import { alarmIndex } from '../metrics/alarm-index.ts';
 import { evaluateCleanup } from '../cleanup/evaluate.ts';
 
 const STATUS_RANK = { unknown: 0, inactive: 1, healthy: 2, warning: 3, critical: 4 } as const;
@@ -65,8 +66,8 @@ export function assembleGraph(
   const evidence = (collector: string, method: 'configuration' | 'identifier') => [{ partition: `collector:${collector}`, collector, operation: 'collector', method }];
   for (const out of outputs) for (const e of out.edges) addEdge({ ...e, evidence: e.evidence ?? (out.collector ? evidence(out.collector, 'configuration') : undefined) });
 
-  for (const e of resolveRefs(nodes, meta)) { const collector = owner.get(e.source); addEdge({ ...e, evidence: e.evidence ?? (collector ? evidence(collector, e.kind === 'references' ? 'identifier' : 'configuration') : undefined) }); }
-  applyAlarms(nodes, outputs.flatMap((o) => o.alarms ?? []));
+  for (const e of resolveRefs(nodes, meta, owner)) { const collector = owner.get(e.source); addEdge({ ...e, evidence: e.evidence ?? (collector ? evidence(collector, e.kind === 'references' ? 'identifier' : 'configuration') : undefined) }); }
+  applyAlarms(nodes, outputs.flatMap((o) => o.alarms ?? []), meta.account);
 
   const all = [...nodes.values()];
   for (const n of all) { delete n.refs; delete n.relations; } // internal only
@@ -130,7 +131,7 @@ function kindFor(source: ResourceNode, target: ResourceNode): EdgeKind {
   return 'references';
 }
 
-function resolveRefs(nodes: Map<string, ResourceNode>, meta: { account: string; region: string }): ResourceEdge[] {
+function resolveRefs(nodes: Map<string, ResourceNode>, meta: { account: string; region: string }, owner: Map<string, string>): ResourceEdge[] {
   const idx = buildIndex(nodes);
   const out: ResourceEdge[] = [];
   const link = (source: ResourceNode, target: ResourceNode | undefined, label?: string) => {
@@ -138,7 +139,7 @@ function resolveRefs(nodes: Map<string, ResourceNode>, meta: { account: string; 
     const kind = kindFor(source, target);
     // KMS edges point from key to the resource it protects
     if (kind === 'encrypts') out.push(edge('encrypts', target.id, source.id, { label }));
-    else out.push(edge(kind, source.id, target.id, { label }));
+    else out.push(edge(kind, source.id, target.id, { label, targetCollector: owner.get(target.id) }));
   };
 
   for (const n of nodes.values()) {
@@ -225,7 +226,7 @@ function matchHostSuffix(host: string, idx: RefIndex): ResourceNode | undefined 
 
 /* -------------------------------------------------------------- alarms */
 
-export function applyAlarms(nodes: Map<string, ResourceNode>, alarms: AlarmInfo[]): void {
+export function applyAlarms(nodes: Map<string, ResourceNode>, alarms: AlarmInfo[], account: string): void {
   for (const n of nodes.values()) {
     if (n.baseStatus === undefined) {
       n.baseStatus = n.status;
@@ -237,44 +238,11 @@ export function applyAlarms(nodes: Map<string, ResourceNode>, alarms: AlarmInfo[
     delete n.props['경보'];
   }
   if (!alarms.length) return;
-  const byType = new Map<ResourceType, ResourceNode[]>();
-  for (const n of nodes.values()) {
-    const list = byType.get(n.type) ?? [];
-    list.push(n);
-    byType.set(n.type, list);
-  }
-  const find = (type: ResourceType, pred: (n: ResourceNode) => boolean) => (byType.get(type) ?? []).find(pred);
-  const resolve = (a: AlarmInfo): ResourceNode | undefined => {
-    const d = a.dimensions;
-    if (d.InstanceId) return nodes.get(nid('ec2-instance', d.InstanceId));
-    if (d.LoadBalancer) return find('load-balancer', (n) => n.nativeId.endsWith(`loadbalancer/${d.LoadBalancer}`));
-    if (d.TargetGroup) return find('target-group', (n) => n.nativeId.endsWith(d.TargetGroup));
-    if (d.DBInstanceIdentifier) return nodes.get(nid('rds-instance', d.DBInstanceIdentifier));
-    if (d.DBClusterIdentifier) return nodes.get(nid('rds-cluster', d.DBClusterIdentifier));
-    if (d.FunctionName) return nodes.get(nid('lambda', d.FunctionName));
-    if (d.TableName) return nodes.get(nid('dynamodb-table', d.TableName));
-    if (d.QueueName) return nodes.get(nid('sqs-queue', d.QueueName));
-    if (d.TopicName) return nodes.get(nid('sns-topic', d.TopicName));
-    if (d.ClusterName && d.ServiceName) return nodes.get(nid('ecs-service', `${d.ClusterName}/${d.ServiceName}`));
-    if (d.ClusterName) return nodes.get(nid('ecs-cluster', d.ClusterName));
-    if (d.ReplicationGroupId) return nodes.get(nid('elasticache', d.ReplicationGroupId));
-    if (d.CacheClusterId) return nodes.get(nid('elasticache', d.CacheClusterId)) ?? find('elasticache', (n) => String(n.props['노드'] ?? '').includes(d.CacheClusterId));
-    if (d.FileSystemId) return nodes.get(nid('efs', d.FileSystemId));
-    if (d.NatGatewayId) return nodes.get(nid('nat-gateway', d.NatGatewayId));
-    if (d.DistributionId) return nodes.get(nid('cloudfront', d.DistributionId));
-    if (d.ApiId) return nodes.get(nid('api-gateway', d.ApiId));
-    if (d.ApiName) return find('api-gateway', (n) => n.name === d.ApiName);
-    if (d.GraphQLAPIId) return nodes.get(nid('appsync-api', d.GraphQLAPIId));
-    if (d.EventAPIId) return nodes.get(nid('appsync-api', d.EventAPIId));
-    if (d.AutoScalingGroupName) return nodes.get(nid('autoscaling-group', d.AutoScalingGroupName));
-    if (d.BucketName) return nodes.get(nid('s3-bucket', d.BucketName));
-    if (d.StateMachineArn) return find('step-function', (n) => n.arn === d.StateMachineArn);
-    if (d.RuleName) return nodes.get(nid('eventbridge-rule', d.RuleName));
-    return undefined;
-  };
+  const resolve = alarmIndex(nodes.values(), account);
   const attached = new Map<string, Set<string>>();
   for (const a of alarms) {
-    const n = resolve(a);
+    const match = resolve(a.region, a);
+    const n = match && nodes.get(match.key);
     if (!n) continue;
     const names = attached.get(n.id) ?? new Set<string>();
     if (names.has(a.name)) continue;
@@ -289,6 +257,6 @@ export function applyAlarms(nodes: Map<string, ResourceNode>, alarms: AlarmInfo[
       }
     }
     n.alarms = list.length ? list : n.alarms;
-    n.props['경보'] = `${(n.props['경보'] as number | undefined ?? 0) + 1}`.length ? ((n.props['경보'] as number | undefined) ?? 0) + 1 : 1;
+    n.props['경보'] = names.size;
   }
 }

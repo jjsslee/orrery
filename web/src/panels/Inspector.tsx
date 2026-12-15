@@ -29,7 +29,7 @@ export function Inspector({ openPolicy }: { openPolicy: (id: string) => void }) 
 
   const node = useMemo(() => graph?.nodes.find((n) => n.id === selectedId), [graph, selectedId]);
   const checks = useMemo(() => graph && selectedId
-    ? securityRows(graph, selectedId).filter(row => row.state !== 'observed' || row.group === 'WAF 연결')
+    ? securityRows(graph, selectedId).filter(row => row.state !== 'observed' || row.group === 'WAF 연결' || row.node.type === 'iam-role')
     : [], [graph, selectedId, language]);
   const byId = useMemo(() => new Map(graph?.nodes.map((n) => [n.id, n])), [graph]);
   const relations = useMemo(() => {
@@ -55,7 +55,7 @@ export function Inspector({ openPolicy }: { openPolicy: (id: string) => void }) 
   };
   const series = metrics?.series[node.id] ?? [];
   const traffic = metrics?.traffic[node.id];
-  const props = Object.entries(node.props).filter(([k, v]) => !k.startsWith('_') && v !== null && v !== '');
+  const props = Object.entries(node.props).filter(([k, v]) => !k.startsWith('_') && v !== null && v !== '' && !(node.type === 'iam-role' && k === '신뢰 주체'));
   const grouped = new Map<EdgeKind, typeof relations>();
   for (const r of relations) grouped.set(r.edge.kind, [...(grouped.get(r.edge.kind) ?? []), r]);
 
@@ -81,7 +81,7 @@ export function Inspector({ openPolicy }: { openPolicy: (id: string) => void }) 
 
       <div className="insp-body">
         <div className="insp-status">
-          <StatusDot status={node.status} showLabel label={node.statusLabel ? `${uiText(STATUS_LABEL[node.status] ?? '')} · ${node.statusLabel}` : undefined} size={9} />
+          <StatusDot status={node.status} showLabel label={node.statusLabel ? `${uiText(STATUS_LABEL[node.status] ?? '')} · ${uiText(node.statusLabel)}` : undefined} size={9} />
           {traffic != null && <span className="insp-traffic" title={uiText("같은 유형 자원 대비 상대 처리량")}><span className="insp-traffic-bar"><span style={{ width: `${traffic * 100}%` }} /></span>{uiText("자원 활동 ")}{(traffic * 100).toFixed(0)}%</span>}
         </div>
 
@@ -124,7 +124,7 @@ export function Inspector({ openPolicy }: { openPolicy: (id: string) => void }) 
                 </button>
               )}
             </div>
-            {uiText(metricsError ?? '') && <div role="status" className="muted">{uiText(metricsError ?? '')}</div>}
+            {uiText(metricsError ?? '') && <div role="status" className="muted">{uiText('지표 조회 실패')} · {uiText(metricsError ?? '')}{series.length > 0 && ' · ' + uiText('이전 값 유지')}</div>}
             {metrics?.collectedAt && <div className="muted">{uiText("조회 ")}{fmtDateTime(metrics.collectedAt)}</div>}
             {series.length === 0 && metricsLoading && <div className="muted">{uiText("지표를 불러오는 중")}</div>}
             {tableView ? (

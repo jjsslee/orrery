@@ -19,10 +19,13 @@ test('the current view tour becomes available after setup, without requiring a g
     Object.assign(initial, {setup:'done',profile:'demo',region:'ap-northeast-2',view:'security'});
     assert.equal(tour(), false);
     initial.view = 'monitoring';
+    assert.equal(tour(), false);
+    initial.identity = {account:'000000000000',arn:'demo',source:'profile:demo',region:initial.region};
     assert.equal(tour(), true);
+    initial.identity = undefined;
     initial.view = 'pipelines';
     assert.equal(tour(), false);
-    initial.identity = {account:'000000000000',arn:'demo'};
+    initial.identity = {account:'000000000000',arn:'demo',source:'profile:demo',region:initial.region};
     assert.equal(tour(), true);
     initial.graph = { ...initial.identity, source:'demo', region:initial.region, collectedAt:'2026-12-15T00:00:00Z', nodes:[], edges:[], reports:[] };
     for (const view of ['topology','types','security','cleanup'] as const) {
@@ -34,4 +37,17 @@ test('the current view tour becomes available after setup, without requiring a g
     initial.loading = {...initial.loading,active:false,error:'demo'};
     assert.equal(tour(), false);
   } finally { Object.assign(initial, {graph:undefined,identity:undefined}, previous); }
+});
+
+test('the account label waits for a profile and region before announcing verification', () => {
+  const initial = useStore.getInitialState(), previous = { ...initial };
+  const render = () => renderToStaticMarkup(createElement(TopBar));
+  try {
+    Object.assign(initial, { view: 'pipelines', setup: 'needed', profile: '', region: '', identity: undefined });
+    assert.doesNotMatch(render(), /계정 확인 중/);
+    Object.assign(initial, { setup: 'done', profile: 'demo' });
+    assert.doesNotMatch(render(), /계정 확인 중/);
+    initial.region = 'us-west-2';
+    assert.match(render(), /계정 확인 중/);
+  } finally { Object.assign(initial, previous); }
 });

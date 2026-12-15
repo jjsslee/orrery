@@ -1,4 +1,4 @@
-import type { PipelinePage, PipelineHistory, PipelineDetail } from '@orrery/shared';
+import type { MonitoringScope, PipelinePage, PipelineHistory, PipelineDetail } from '@orrery/shared';
 import type { SsoLoginStatus, CleanupHistory, CollectEvent, MetricsBundle, ProfileInfo, ResourceGraph, StatusBundle, MonitoringAlarmSnapshot, MonitoringResourceIndex, MonitoringResourceType, AlarmHistorySnapshot, MonitoringMetricsSnapshot, MonitoringRelatedSnapshot, MonitoringResourceResolution } from '@orrery/shared';
 import { authHeaders } from './auth';
 import { streamGraph } from './stream';
@@ -17,9 +17,9 @@ async function json<T>(url: string, signal?: AbortSignal, body?: unknown): Promi
 }
 
 export const api = {
-  pipelines: (profile: string, region: string, nextToken?: string, signal?: AbortSignal) => json<PipelinePage>(`/api/pipelines?${q({ profile, region, nextToken })}`, signal),
-  pipelineHistory: (profile: string, region: string, name: string, nextToken?: string, signal?: AbortSignal) => json<PipelineHistory>(`/api/pipelines?${q({ profile, region, name, nextToken })}`, signal),
-  pipelineDetail: (profile: string, region: string, name: string, execution: string, signal?: AbortSignal) => json<PipelineDetail>(`/api/pipelines?${q({ profile, region, name, execution })}`, signal),
+  pipelines: (profile: string, region: string, nextToken?: string, signal?: AbortSignal) => json<PipelinePage & { scope: MonitoringScope }>(`/api/pipelines?${q({ profile, region, nextToken })}`, signal),
+  pipelineHistory: (profile: string, region: string, name: string, nextToken?: string, signal?: AbortSignal) => json<PipelineHistory & { scope: MonitoringScope }>(`/api/pipelines?${q({ profile, region, name, nextToken })}`, signal),
+  pipelineDetail: (profile: string, region: string, name: string, execution: string, signal?: AbortSignal) => json<PipelineDetail & { scope: MonitoringScope }>(`/api/pipelines?${q({ profile, region, name, execution })}`, signal),
   setLanguage: (language: 'en' | 'ko') => json<{ language: 'en' | 'ko' }>('/api/preferences/language', undefined, { language }),
   ssoLogin: (profile: string) => json<SsoLoginStatus>('/api/sso/login', undefined, { profile }),
   ssoLoginStatus: (id: string) => json<SsoLoginStatus>(`/api/sso/login/${encodeURIComponent(id)}`),
@@ -29,7 +29,7 @@ export const api = {
   regions: (profile: string, signal?: AbortSignal) => json<{ regions: string[] }>(`/api/regions?${q({ profile })}`, signal),
   identity: (profile: string, region: string, signal?: AbortSignal, reconnect = false) => json<{ account: string; arn: string; region: string; source: string }>(`/api/identity?${q({ profile, region, reconnect: reconnect ? '1' : undefined })}`, signal),
   graph: (profile: string, region: string, refresh?: boolean) => json<ResourceGraph>(`/api/graph?${q({ profile, region, refresh: refresh ? '1' : undefined })}`),
-  metrics: (profile: string, region: string, refresh?: boolean, signal?: AbortSignal) => json<MetricsBundle>(`/api/metrics?${q({ profile, region, refresh: refresh ? '1' : undefined })}`, signal),
+  metrics: (profile: string, region: string, refresh?: boolean, signal?: AbortSignal, collectedAt?: string) => json<MetricsBundle>(`/api/metrics?${q({ profile, region, collectedAt, refresh: refresh ? '1' : undefined })}`, signal),
   collectors: () => json<Record<string, string>>('/api/collectors'),
   status: (profile: string, region: string, signal?: AbortSignal) => json<StatusBundle>(`/api/status?${q({ profile, region })}`, signal),
 

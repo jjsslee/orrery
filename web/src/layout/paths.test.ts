@@ -4,6 +4,7 @@ import type { ResourceNode, ResourceEdge } from '@orrery/shared';
 import { TYPE_META } from '../model/types';
 import type { SceneInput } from './scene';
 import { pathIndex, pathTree, placement, startFor } from './paths';
+import { offscreenBranches, pathViewport } from './pathViewport';
 
 const node = (id: string, type: ResourceNode['type'], parentId?:string): ResourceNode =>
   ({ id, type, category:TYPE_META[type].category, parentId, name:id, nativeId:id, region:'ap-northeast-2', status:'healthy', props:{} });
@@ -57,4 +58,58 @@ test('cycles terminate and large diagrams flag omitted branches and depth',()=>{
   assert.ok(pathTree(deep,'0').limited);
   assert.equal(pathTree(wide,'0').points.length,60);
   assert.ok(pathTree(wide,'0').limited);
+});
+
+test('initial framing includes the gateway and nearby branches at desktop widths in both projections', () => {
+  const functions = Array.from({length:14}, (_,i)=>node('fn'+i,'lambda'));
+  const tree = pathTree(paths([node('api','api-gateway'), ...functions], functions.map(n=>edge('api',n.id,'invokes'))), 'api');
+  for (const space of [false,true]) {
+    const rowHeight = space ? 208 : 156;
+    const [start,...branches] = tree.points.map(p=>({x:130+p.depth*284,y:(space ? 90 : 92)+p.row*rowHeight}));
+    const bounds = { width:544, height:tree.rows*rowHeight+(space ? 8 : 38), start, branches, space };
+    for (const [w,h] of [[760,210],[760,440],[1024-232,470],[1280-272,540],[1440-272,660]]) {
+      const vp = pathViewport(bounds,w,h);
+      const inside = (p:typeof start) => {
+        const x = vp.x + p.x*vp.zoom, y = vp.y + p.y*vp.zoom;
+        return x >= 94*vp.zoom && x <= w - 94*vp.zoom && y >= (space ? 86 : 34)*vp.zoom && y <= h - 68*vp.zoom;
+      };
+      assert.ok(inside(start), 'gateway visible at '+w);
+      assert.ok(branches.some(inside), 'immediate destination visible at '+w);
+      if (h >= 440) assert.ok(vp.zoom >= .85);
+      const buttons = branches.filter(p => {
+        const x = vp.x + p.x*vp.zoom, y = vp.y + p.y*vp.zoom;
+        return x >= 94*vp.zoom && x <= w-94*vp.zoom && y+(space?23:-34)*vp.zoom >= 0 && y+(space?67:34)*vp.zoom <= h;
+      });
+      assert.equal(offscreenBranches(bounds,[vp.x,vp.y,vp.zoom],w,h), 14-buttons.length);
+      const all = pathViewport(bounds,w,h,undefined,true);
+      assert.equal(offscreenBranches(bounds,[all.x,all.y,all.zoom],w,h), 0);
+      assert.equal(offscreenBranches(bounds,[all.x+w,all.y,all.zoom],w,h), 14);
+      const last = branches.at(-1)!;
+      const focus = pathViewport(bounds,w,h,last);
+      assert.ok(focus.y + (last.y+68)*focus.zoom <= h);
+    }
+  }
+});
+
+test('fit all includes the last branch of a capped tree on a short window', () => {
+  const branches = Array.from({length:59},(_,i)=>({x:414,y:90+i*208}));
+  const bounds = { width:544, height:59*208+8, start:{x:130,y:branches[29].y}, branches, space:true };
+  const all = pathViewport(bounds,760,210,undefined,true);
+  assert.equal(offscreenBranches(bounds,[all.x,all.y,all.zoom],760,210), 0);
+});
+
+test('importing the path workspace does not construct an ELK worker', async () => {
+  // The Vite worker constructor is unavailable under node. Only full-map layout should invoke it.
+  const { layoutScene } = await import('./elk');
+  assert.equal(typeof layoutScene, 'function');
+});
+
+test('off-screen count uses the visible button, excluding optional badges and background plates', () => {
+  const start = { x:100, y:100 };
+  const bounds = { width:500, height:500, start, branches:[{x:400,y:160}], space:false };
+  // The 68px flat button ends at y=194. The isometric label runs from y=183 through y=227.
+  assert.equal(offscreenBranches(bounds,[0,0,1],500,194),0);
+  assert.equal(offscreenBranches(bounds,[0,0,1],500,193),1);
+  assert.equal(offscreenBranches({...bounds,space:true},[0,-100,1],500,127),0);
+  assert.equal(offscreenBranches({...bounds,space:true},[0,-100,1],500,126),1);
 });

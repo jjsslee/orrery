@@ -6,6 +6,9 @@ import type { ResourceGraph, ResourceNode } from '@orrery/shared';
 import { Security, WafPolicyDialog } from './Security';
 import { PathMap } from '../canvas/PathMap';
 import { useStore } from '../model/store';
+import { setLanguage } from '../i18n';
+import { securityRows } from '../model/security';
+import { SecurityEvidence } from '../components/SecurityEvidence';
 
 const acl: ResourceNode = {
   id:'waf-acl:demo', type:'waf-acl', category:'security', region:'global', status:'unknown', name:'edge-demo', nativeId:'demo',
@@ -24,9 +27,48 @@ test('security separates WAF associations and policy inventory, showing partial 
   assert.match(body,/WAF 연결</);
   assert.match(body,/WAF 정책</);
   assert.match(body,/적용 누락 후보 1/);
+  assert.match(body,/sec-state gap"><svg/);
   assert.match(body,/일부 수집에 실패/);
   assert.match(body,/활성 CloudFront 배포에 Web ACL이 없습니다/);
   assert.match(body,/edge-demo/);
+});
+
+test('IAM trust evidence counts principals and exposes the complete searchable list in both languages', () => {
+  const trustPrincipals = ['arn:aws:iam::111111111111:role/path/reader', 'arn:aws:iam::222222222222:role/path/reader', 'lambda.amazonaws.com', 'arn:aws:iam::333333333333:root'];
+  const role: ResourceNode = { ...acl, type: 'iam-role', id: 'iam-role:demo', props: {}, trustPrincipals };
+  const row = () => securityRows({ ...graph, nodes: [role] })[0];
+  const render = () => renderToStaticMarkup(createElement(SecurityEvidence, { row: row() }));
+  assert.deepEqual(row().details, trustPrincipals);
+  assert.equal(row().state, 'observed');
+  const html = render();
+  assert.match(html, /총 4개/);
+  assert.match(html, /<details[^>]*><summary>.*2개 더 보기/);
+  assert.ok(html.indexOf(trustPrincipals[0]) < html.indexOf('<details'));
+  assert.ok(html.indexOf(trustPrincipals[3]) > html.indexOf('<details'));
+  try {
+    setLanguage('en');
+    const english = render();
+    assert.match(english, /4 total/);
+    assert.match(english, /Show 2 more/);
+    assert.ok(trustPrincipals.every(p => english.includes(p)));
+    assert.doesNotMatch(english, /[가-힣]/);
+    role.trustPrincipals = trustPrincipals.slice(0, 1);
+    assert.doesNotMatch(render(), /<details/);
+  } finally { setLanguage('ko'); }
+});
+
+test('legacy trust evidence is flagged as an incomplete summary even if the cut-off mark is missing', () => {
+  const role: ResourceNode = { ...acl, type: 'iam-role', id: 'iam-role:demo', props: { '신뢰 주체': 'role/reader' } };
+  const row = () => securityRows({ ...graph, nodes: [role] })[0];
+  assert.equal(row().state, 'unknown');
+  assert.match(row().reason, /신뢰 정책.*다시 수집/);
+  assert.deepEqual(row().details, ['role/reader']);
+  role.props['신뢰 주체'] = 'role/reader, role/long…';
+  try {
+    setLanguage('en');
+    assert.match(row().reason, /Rediscover/);
+    assert.doesNotMatch(row().reason, /[가-힣]|total/);
+  } finally { setLanguage('ko'); }
 });
 
 test('security shows the deployed stage as an external link, separately from the map button', () => {
@@ -71,6 +113,8 @@ test('the security map shortcut opens a pannable viewport in both path projectio
       const body = renderToStaticMarkup(createElement(PathMap, { space: mode === 'space', modes: null, openPolicy: () => {} }));
       assert.match(body, /react-flow__pane[^"]*draggable/);
       assert.match(body, /title="화면에 맞추기"/);
+      assert.match(body, /시작점으로 돌아가기/);
+      assert.match(body, /전체 맞춤/);
     }
   } finally {
     Object.assign(initial, snapshot);
@@ -98,4 +142,14 @@ test('the security table explains unencrypted disks before showing their identif
   };
   const body = renderToStaticMarkup(createElement(Security,{graph:{...graph,nodes:[instance]},openPolicy:()=>{}}));
   assert.match(body,/이 EC2에 연결된 디스크\(EBS\) 1개가 암호화되지 않았습니다\.<small>demo-data · 64 GiB · \/dev\/sdf · vol-demo<\/small>/);
+});
+
+test('security counts all checks but bounds rendered rows in each list', () => {
+  const nodes = Array.from({length:120},(_,i):ResourceNode=>({...graph.nodes[1],id:'cdn-'+i,name:'entry-'+i}));
+  const html = renderToStaticMarkup(createElement(Security,{graph:{...graph,nodes},openPolicy:()=>{}}));
+  assert.match(html,/적용 누락 후보 120/);
+  assert.equal(html.match(/class="sec-resource"/g)?.length,25);
+  assert.equal(html.match(/class="sec-check"/g)?.length,10);
+  assert.equal(html.match(/class="sec-link"/g)?.length,10);
+  assert.match(html,/1–25 \/ 120/);
 });

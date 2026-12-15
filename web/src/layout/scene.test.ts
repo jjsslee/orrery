@@ -55,3 +55,13 @@ test('parent-only change invalidates layout', () => {
   const make = (parentId: string) => scene([node('vpc', 'one'), node('vpc', 'two'), node('lambda', 'fn', { parentId })]);
   assert.notEqual(sceneStructureKey(make('vpc:one')), sceneStructureKey(make('vpc:two')));
 });
+
+test('a tag hit and its neighbour are distinct and a mismatched neighbour cannot satisfy combined filters', () => {
+  const nodes = [node('lambda','fn',{tags:{Team:'OnlyInTags'}}),node('sqs-queue','q',{status:'warning'})];
+  const edges = [{id:'a',source:'lambda:fn',target:'sqs-queue:q',kind:'publishes' as const}];
+  const s = scene(nodes,edges,{query:'onlyintags'});
+  assert.equal(s.directMatches,1);
+  assert.equal(s.visible,2);
+  assert.equal(scene(nodes,edges,{query:'OnlyInTags',statusFilter:'warning'}).visible,0);
+  assert.equal(scene(nodes,edges,{query:'q',tagFilters:[{key:'Team'}],tagNeighbors:true}).visible,0);
+});

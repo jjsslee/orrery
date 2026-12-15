@@ -2,7 +2,8 @@ import type { Category, EdgeKind, ResourceEdge, ResourceGraph, ResourceNode, Res
 import { CATEGORY_LABEL } from '@orrery/shared';
 import { LIVE_EDGE_KINDS, TYPE_META } from '../model/types';
 import type { Overlays } from '../model/store';
-import { matchesTags, type TagFilter } from '../model/tags';
+import { matchesResource } from '../model/resourceSearch';
+import type { TagFilter } from '../model/tags';
 
 export interface SceneNode {
   id: string;
@@ -47,6 +48,7 @@ export interface Scene {
   visible: number;
   /** Search hits that are hidden by a filter or a switched-off layer */
   hiddenMatches: number;
+  directMatches?: number;
 }
 
 export interface SceneInput {
@@ -99,14 +101,6 @@ function typeVisible(t: ResourceType, input: SceneInput): boolean {
   return true;
 }
 
-function matches(n: ResourceNode, q: string): boolean {
-  if (!q) return false;
-  if (n.name.toLowerCase().includes(q) || n.nativeId.toLowerCase().includes(q) || n.arn?.toLowerCase().includes(q)) return true;
-  for (const v of Object.values(n.props)) if (typeof v === 'string' && v.toLowerCase().includes(q)) return true;
-  if (n.tags) for (const [k, v] of Object.entries(n.tags)) if (k.toLowerCase().includes(q) || v.toLowerCase().includes(q)) return true;
-  return false;
-}
-
 export function filterGraph(input: SceneInput) {
   const { graph, overlays, selectedId } = input;
   const q = input.query.trim().toLowerCase();
@@ -145,34 +139,26 @@ export function filterGraph(input: SceneInput) {
   let visible = new Set<string>();
   for (const n of graph.nodes) if (typeVisible(n.type, input) || unresolvedGroups.has(n.id)) visible.add(n.id);
 
-  // 2. narrowing: tag filters, then search. Each keeps its matches, their ancestors and
-  //    (optionally) 1-hop neighbours with their ancestors. Matches never fold into aggregates.
+  // Only direct hits satisfy every active filter. Neighbours and parents add context once.
   const matched = new Set<string>();
   let hiddenMatches = 0;
-  const narrow = (pred: (n: ResourceNode) => boolean, withNeighbors: boolean) => {
-    const hits = new Set<string>();
-    for (const n of graph.nodes) {
-      if (!pred(n)) continue;
-      if (visible.has(n.id)) hits.add(n.id);
-      else hiddenMatches++;
-    }
+  const tags = input.tagFilters ?? [];
+  if (q || tags.length || input.statusFilter) {
     const keep = new Set<string>();
     const addWithAncestors = (id: string) => {
-      let cur: ResourceNode | undefined = byId.get(id);
+      let cur = byId.get(id);
       while (cur && !keep.has(cur.id)) { keep.add(cur.id); cur = cur.parentId ? byId.get(cur.parentId) : undefined; }
     };
-    for (const id of hits) {
-      addWithAncestors(id);
-      if (withNeighbors) for (const nb of adjacency.get(id) ?? []) if (visible.has(nb)) addWithAncestors(nb);
+    const withNeighbors = !input.statusFilter && (tags.length ? input.tagNeighbors : !!q);
+    for (const n of graph.nodes) {
+      if (!matchesResource(n, q, tags, input.statusFilter)) continue;
+      if (!typeVisible(n.type, input)) { hiddenMatches++; continue; }
+      matched.add(n.id);
+      addWithAncestors(n.id);
+      if (withNeighbors) for (const nb of adjacency.get(n.id) ?? []) if (visible.has(nb)) addWithAncestors(nb);
     }
-    visible = new Set([...visible].filter((id) => keep.has(id)));
-    for (const id of hits) matched.add(id);
-  };
-  const tagFilters = input.tagFilters ?? [];
-  if (tagFilters.length) narrow((n) => matchesTags(n, tagFilters), Boolean(input.tagNeighbors));
-  if (q) narrow((n) => matches(n, q), true);
-  if (input.statusFilter) narrow((n) => n.status === input.statusFilter, false);
-  for (const id of [...matched]) if (!visible.has(id)) matched.delete(id);
+    visible = new Set([...visible].filter(id => keep.has(id)));
+  }
 
   // 2b. the selected node is always on the map, and its hidden neighbours appear as ghosts
   const ghosts = new Set<string>();
@@ -359,5 +345,6 @@ export function buildScene(input: SceneInput): Scene {
   // Parents must precede children
   const ordered = [...sceneNodes.values()].sort((a, b) => a.depth - b.depth);
   const hidden = graph.nodes.length - visible.size;
-  return { nodes: ordered, edges: [...sceneEdges.values()], hidden, visible: visible.size, hiddenMatches };
+  return { nodes: ordered, edges: [...sceneEdges.values()], hidden, visible: visible.size, hiddenMatches,
+    directMatches: input.query.trim() || input.tagFilters?.length || input.statusFilter ? matched.size : undefined };
 }

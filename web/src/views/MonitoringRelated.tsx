@@ -70,7 +70,7 @@ export function MonitoringRelated() {
   const errorDetail = m.relatedError ?? graph?.observation?.error;
   const denied = /access.?denied|explicit deny|forbidden|not authorized/i.test(errorDetail ?? '');
   const failureCount = related?.coverage?.filter(c => c.state === 'failed' || c.state === 'partial').length ?? 0;
-  return <aside className="mw-panel mw-related" aria-label={uiText("관련 자원 후보")}>
+  return <aside id="mw-related" className="mw-panel mw-related" aria-label={uiText("관련 자원 후보")}>
     <header className="mw-panel-head">
       <h2>{uiText("관련 자원")}</h2>
       {reference && <button type="button" className="icon-btn" aria-label={uiText("자원 연결 다시 확인")}

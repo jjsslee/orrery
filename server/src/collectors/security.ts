@@ -24,8 +24,8 @@ export function portLabel(p: IpPermission): string {
 }
 
 /** Principals of an assume-role policy document: services, account ids, federated providers */
-export function trustSummary(encodedDocument?: string | null): string | null {
-  if (!encodedDocument) return null;
+function trustPrincipals(encodedDocument?: string | null): string[] | undefined {
+  if (!encodedDocument) return;
   try {
     const doc = JSON.parse(decodeURIComponent(encodedDocument)) as { Statement?: unknown };
     const statements = Array.isArray(doc.Statement) ? doc.Statement : doc.Statement ? [doc.Statement] : [];
@@ -33,19 +33,20 @@ export function trustSummary(encodedDocument?: string | null): string | null {
     for (const s of statements as Array<{ Effect?: string; Principal?: unknown }>) {
       if (s.Effect !== 'Allow' || !s.Principal) continue;
       if (s.Principal === '*') { out.add('*'); continue; }
-      for (const [kind, raw] of Object.entries(s.Principal as Record<string, string | string[]>)) {
+      for (const raw of Object.values(s.Principal as Record<string, string | string[]>)) {
         for (const v of Array.isArray(raw) ? raw : [raw]) {
-          if (kind === 'AWS') {
-            const m = v.match(/^arn:aws:iam::(\d+):(.+)$/);
-            out.add(m ? (m[2] === 'root' ? `계정 ${m[1]}` : m[2]) : v);
-          } else out.add(v);
+          if (typeof v === 'string' && v) out.add(v);
         }
       }
     }
-    return truncate([...out].join(', '), 100);
+    return out.size ? [...out] : undefined;
   } catch {
-    return null;
+    return;
   }
+}
+
+export function trustSummary(encodedDocument?: string | null): string | null {
+  return trustPrincipals(encodedDocument)?.map(v => v.replace(/^arn:aws:iam::(\d+):root$/, '계정 $1')).join(', ') ?? null;
 }
 
 async function securityGroups(ctx: CollectorContext, nodes: ResourceNode[], edges: ResourceEdge[]) {
@@ -119,11 +120,11 @@ async function iamRoles(ctx: CollectorContext, nodes: ResourceNode[]) {
       arn: r.Arn,
       region: 'global',
       status: 'healthy',
+      trustPrincipals: trustPrincipals(r.AssumeRolePolicyDocument),
       props: {
         경로: r.Path ?? null,
         생성일: iso(r.CreateDate),
         '마지막 사용': iso(r.RoleLastUsed?.LastUsedDate),
-        '신뢰 주체': trustSummary(r.AssumeRolePolicyDocument),
         '최대 세션': r.MaxSessionDuration ? `${Math.round((r.MaxSessionDuration / 3600) * 10) / 10}h` : null,
         '서비스 연결': serviceLinked,
         설명: r.Description || null,

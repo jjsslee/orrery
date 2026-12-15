@@ -1,10 +1,11 @@
+import './views/pipelines.css';
 import { Pipelines } from './views/Pipelines';
 import { uiText, useLanguage } from './i18n';
 import './styles/topology-guide.css';
 import './styles/view-tour.css';
 import './styles/cleanup.css';
 import { useEffect, useState } from 'react';
-import { LIVE_GRAPH_MS, LIVE_STATUS_MS } from './model/live';
+import { startLiveRefresh } from './model/live';
 import { useStore } from './model/store';
 import { TopBar } from './panels/TopBar';
 import { Rail } from './panels/Rail';
@@ -56,24 +57,22 @@ export default function App() {
 
   useEffect(() => { void bootstrap(); }, [bootstrap]);
 
-  // Live mode: free status passes every LIVE_STATUS_MS and a silent full re-collect every LIVE_GRAPH_MS,
-  // only while the tab is visible. CloudWatch metrics (metered) are never refreshed here.
+  // Live mode pauses while hidden. Metered CloudWatch metrics are never refreshed here.
   const live = useStore((s) => s.live);
   useEffect(() => {
     if (!live || view === 'pipelines' || view === 'monitoring' || view === 'cleanup') return;
-    let statusTimer: ReturnType<typeof setInterval> | undefined;
-    let graphTimer: ReturnType<typeof setInterval> | undefined;
-    const start = () => {
-      if (statusTimer) return;
-      void useStore.getState().refreshStatus();
-      statusTimer = setInterval(() => void useStore.getState().refreshStatus(), LIVE_STATUS_MS);
-      graphTimer = setInterval(() => void useStore.getState().load(true, { silent: true }), LIVE_GRAPH_MS);
+    let stop: (() => void) | undefined;
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        stop ??= startLiveRefresh(() => void useStore.getState().refreshStatus(), () => void useStore.getState().load(true, { silent: true }));
+      } else {
+        stop?.();
+        stop = undefined;
+      }
     };
-    const stop = () => { if (statusTimer) clearInterval(statusTimer); if (graphTimer) clearInterval(graphTimer); statusTimer = graphTimer = undefined; };
-    const onVisibility = () => (document.visibilityState === 'visible' ? start() : stop());
     onVisibility();
     document.addEventListener('visibilitychange', onVisibility);
-    return () => { stop(); document.removeEventListener('visibilitychange', onVisibility); };
+    return () => { stop?.(); document.removeEventListener('visibilitychange', onVisibility); };
   }, [live, view]);
 
   // Fade the "changed" highlight after a few seconds

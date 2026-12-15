@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Check, Circle, ExternalLink, GitCommitHorizontal, LoaderCircle, Pause, Plus, RefreshCw, Search, X } from 'lucide-react';
-import type { PipelineDetail, PipelineHistory, PipelinePage } from '@orrery/shared';
+import type { MonitoringScope, PipelineDetail, PipelineHistory, PipelinePage } from '@orrery/shared';
 import { approvalConsoleUrl, pipelineConsoleUrl, pipelineMatches, selectPipelineResults, actionTone, latestActions, pipelinePool, pipelineRunning, readPipelineSelection, savePipelineSelection, selectionKey, stageTone, type PipelineTone } from '../model/pipelines';
 import { api } from '../api/client';
-import { useStore } from '../model/store';
+import { connectionFailed, SCOPE_CHANGED, useStore } from '../model/store';
+import { sameScope } from '../model/monitoring';
+import { ConnectionPrompt } from '../canvas/ConnectionPrompt';
 import { locale, useLanguage } from '../i18n';
-import './pipelines.css';
 
 type Translate = (ko: string, en: string) => string;
 type Snapshot = { history?: PipelineHistory; detail?: PipelineDetail; error?: string; checkedAt?: string };
@@ -38,12 +39,70 @@ function Flow({ detail, name, region, t }: { detail: PipelineDetail; name: strin
       : <div className={`pipeline-node tone-${tone}`} key={stage}>{content}</div>;
   })}</div>;
 }
+// Session renewal can change the account even when the profile name is unchanged.
+async function checkedResponse<T extends { scope: MonitoringScope }>(request: Promise<T>, signal: AbortSignal): Promise<T> {
+  const expected = useStore.getState().identity;
+  try {
+    const result = await request;
+    signal.throwIfAborted();
+    if (!expected || expected !== useStore.getState().identity) throw new DOMException('Stale request', 'AbortError');
+    if (!result.scope || !sameScope(expected, result.scope)) {
+      connectionFailed(SCOPE_CHANGED);
+      throw new Error(SCOPE_CHANGED);
+    }
+    return result;
+  } catch (error) {
+    if (!signal.aborted && expected === useStore.getState().identity && (error as {status?: number}).status === 401) {
+      connectionFailed((error as Error).message, true);
+    }
+    throw error;
+  }
+}
+
+function settledDetail(detail: PipelineDetail): boolean {
+  const actions = latestActions(detail.actions);
+  if (!actions.length || actions.some(a => pipelineRunning(a.status) || a.status === 'Unknown')) return false;
+  if (detail.status === 'Succeeded') {
+    return detail.stages.length > 0 && detail.stages.every(stage =>
+      stageTone(actions.filter(a => a.stage === stage), detail.stageActions?.[stage]?.length) === 'success');
+  }
+  if (detail.status === 'Failed') return actions.some(a => a.status === 'Failed');
+  return ['Stopped', 'Superseded', 'Cancelled'].includes(detail.status);
+}
+
+// One entry per row for this effect only. A manual refresh or a scope change starts a new poll.
+export function createBoardPoll(profile: string, region: string, signal: AbortSignal) {
+  const completed = new Map<string, { key: string; detail: PipelineDetail }>();
+  return async (name: string): Promise<Snapshot> => {
+    const previous = completed.get(name);
+    completed.delete(name);
+    let history: (PipelineHistory & { scope: MonitoringScope }) | undefined;
+    try {
+      history = await checkedResponse(api.pipelineHistory(profile, region, name, undefined, signal), signal);
+      const latest = history.executions[0];
+      if (!latest) return { history, checkedAt: new Date().toISOString() };
+      const scope = history.scope;
+      const key = JSON.stringify([scope.source, scope.account, scope.region, latest.id, latest.status, latest.updatedAt]);
+      const detail = previous?.key === key ? previous.detail :
+        await checkedResponse(api.pipelineDetail(profile, region, name, latest.id, signal), signal);
+      if (latest.id && latest.updatedAt && Number.isFinite(Date.parse(latest.updatedAt)) &&
+          detail.status === latest.status && settledDetail(detail)) completed.set(name, { key, detail });
+      return { history, detail, checkedAt: new Date().toISOString() };
+    } catch (error) {
+      return { ...(history ? { history, detail: undefined } : {}), error: (error as Error).message };
+    }
+  };
+}
+
+function needsFastPoll(snapshot?: Snapshot) {
+  return !!(snapshot?.history?.executions.some(e => pipelineRunning(e.status)) ||
+    pipelineRunning(snapshot?.detail?.status) || (snapshot?.detail && latestActions(snapshot.detail.actions).some(a => pipelineRunning(a.status))));
+}
+
 export function Pipelines() {
   const profile = useStore(s => s.profile), region = useStore(s => s.region), identity = useStore(s => s.identity);
-  const generation = useStore(s => s.connectionGeneration), setup = useStore(s => s.setup), error = useStore(s => s.loading.error);
-  const lang = useLanguage();
-  if (setup !== 'done' || !region) return <div className="empty">{lang === 'ko' ? '프로필과 리전을 선택하세요.' : 'Select a profile and region.'}</div>;
-  if (!identity) return <div className="empty" role="status">{error || (lang === 'ko' ? '계정 확인 중…' : 'Verifying account…')}</div>;
+  const generation = useStore(s => s.connectionGeneration);
+  if (!identity) return <ConnectionPrompt />;
   return <Workspace key={`${profile}:${identity.account}:${region}:${generation}`} profile={profile} region={region} account={identity.account} />;
 }
 export function Workspace({ profile, region, account }: { profile: string; region: string; account: string }) {
@@ -66,7 +125,7 @@ export function Workspace({ profile, region, account }: { profile: string; regio
       const seen = new Set<string>();
       try {
         do {
-          const value = await api.pipelines(profile, region, nextToken, controller.signal);
+          const value = await checkedResponse(api.pipelines(profile, region, nextToken, controller.signal), controller.signal);
           if (controller.signal.aborted) return;
           setPage(previous => ({ names: [...new Set([...previous.names, ...value.names])], tags: { ...previous.tags, ...value.tags }, nextToken: value.nextToken }));
           nextToken = value.nextToken;
@@ -81,20 +140,14 @@ export function Workspace({ profile, region, account }: { profile: string; regio
   }, [profile, region, listRevision]);
   useEffect(() => {
     const controller = new AbortController(); let timer: ReturnType<typeof setTimeout> | undefined; let running = false;
+    const poll = createBoardPoll(profile, region, controller.signal);
     const refresh = async () => {
       if (running || controller.signal.aborted || document.visibilityState === 'hidden') return;
       running = true; setBusy(true); let active = false;
       await pipelinePool(names, controller.signal, async name => {
-        let history: PipelineHistory | undefined;
-        try {
-          history = await api.pipelineHistory(profile, region, name, undefined, controller.signal);
-          const latest = history.executions[0];
-          const detail = latest ? await api.pipelineDetail(profile, region, name, latest.id, controller.signal) : undefined;
-          active ||= history.executions.some(e => pipelineRunning(e.status));
-          if (!controller.signal.aborted) setSnapshots(previous => ({ ...previous, [name]: { history, detail, checkedAt: new Date().toISOString() } }));
-        } catch (error) {
-          if (!controller.signal.aborted) setSnapshots(previous => ({ ...previous, [name]: { ...previous[name], ...(history ? { history, detail: undefined } : {}), error: (error as Error).message } }));
-        }
+        const snapshot = await poll(name);
+        active ||= needsFastPoll(snapshot);
+        if (!controller.signal.aborted) setSnapshots(previous => ({ ...previous, [name]: snapshot.history ? snapshot : { ...previous[name], ...snapshot } }));
       });
       running = false;
       if (!controller.signal.aborted) { setBusy(false); if (names.length) timer = setTimeout(() => { void refresh(); }, active ? 15000 : 60000); }
@@ -103,7 +156,7 @@ export function Workspace({ profile, region, account }: { profile: string; regio
     void refresh(); document.addEventListener('visibilitychange', visibility);
     return () => { controller.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', visibility); };
   }, [profile, region, names, revision]);
-  const active = names.some(name => snapshots[name]?.history?.executions.some(e => pipelineRunning(e.status)));
+  const active = names.some(name => needsFastPoll(snapshots[name]));
   const visibleNames = names.filter(name => pipelineMatches(name, page.tags?.[name]?.tags, query) && (filter === 'all' || rowTone(snapshots[name]) === filter));
   const selectedSnapshot = snapshots[selected];
   const pickerNames = [...new Set([...names, ...page.names])].filter(name => pipelineMatches(name, page.tags?.[name]?.tags, pickerQuery));
@@ -149,7 +202,7 @@ function Inspector({ profile, region, name, snapshot, t }: { profile: string; re
       running = true;
       setBusy(true); setError('');
       try {
-        const value = await api.pipelineDetail(profile, region, name, execution, controller.signal);
+        const value = await checkedResponse(api.pipelineDetail(profile, region, name, execution, controller.signal), controller.signal);
         if (!controller.signal.aborted) { setPast(value); if (pipelineRunning(value.status)) timer = setTimeout(() => { if (document.visibilityState === 'visible') void refresh(); }, 15000); }
       } catch (e) { if (!controller.signal.aborted) setError((e as Error).message); }
       finally { running = false; if (!controller.signal.aborted) setBusy(false); }
@@ -161,7 +214,7 @@ function Inspector({ profile, region, name, snapshot, t }: { profile: string; re
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController(); setHistoryBusy(true); setHistoryError('');
-    api.pipelineHistory(profile, region, name, token, controller.signal).then(value => { if (!controller.signal.aborted) setOlder(previous => ({ ...value, executions: [...new Map([...previous.executions, ...value.executions].map(e => [e.id, e])).values()] })); }).catch(e => { if (!controller.signal.aborted) setHistoryError(e.message); }).finally(() => { if (!controller.signal.aborted) setHistoryBusy(false); });
+    checkedResponse(api.pipelineHistory(profile, region, name, token, controller.signal), controller.signal).then(value => { if (!controller.signal.aborted) setOlder(previous => ({ ...value, executions: [...new Map([...previous.executions, ...value.executions].map(e => [e.id, e])).values()] })); }).catch(e => { if (!controller.signal.aborted) setHistoryError(e.message); }).finally(() => { if (!controller.signal.aborted) setHistoryBusy(false); });
     return () => controller.abort();
   }, [profile, region, name, token, retry]);
   const tone = detail ? actionTone(detail.status) : 'idle';

@@ -2,7 +2,7 @@ import ELK, { type ElkNode, type ElkExtendedEdge, type LayoutOptions } from 'elk
 import ElkWorker from 'elkjs/lib/elk-worker.min.js?worker';
 import type { Scene, SceneNode } from './scene';
 
-const elk = new ELK({ workerFactory: () => new ElkWorker() });
+let elk: InstanceType<typeof ELK> | undefined;
 
 export interface Placement { x: number; y: number; width: number; height: number }
 
@@ -83,6 +83,7 @@ export async function layoutScene(scene: Scene): Promise<Map<string, Placement>>
     edges: top.edges,
   };
 
+  elk ??= new ELK({ workerFactory: () => new ElkWorker() });
   const out = await elk.layout(root);
   const placements = new Map<string, Placement>();
   // Flatten synthetic pack groups: their children become children of the pack's parent.

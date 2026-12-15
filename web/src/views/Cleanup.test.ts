@@ -14,6 +14,14 @@ test('legacy snapshots and query failures remain distinct from zero eligible res
  const legacy=renderToStaticMarkup(createElement(CleanupWorkspace,{graph:{...graph,cleanup:undefined},generation:0}));assert.match(legacy,/점검 근거가 없거나/);
  const partial=renderToStaticMarkup(createElement(CleanupWorkspace,{graph:{...graph,cleanup:{...graph.cleanup!,findings:[],coverage:[{ruleId:'detached-ebs',state:'error',api:'DescribeVolumes',attemptedAt:graph.collectedAt}]}},generation:0}));assert.match(partial,/점검 불가/);assert.match(partial,/목록 전체/);
 });
+test('a legacy stopped finding with a newer running status cannot be analyzed as stopped',()=>{
+ const stale:ResourceGraph={...graph,nodes:[...graph.nodes,{id:'i-demo',nativeId:'i-demo',name:'restarted-instance',type:'ec2-instance',category:'compute',region:scope.region,status:'healthy',statusLabel:'running',props:{상태:'stopped'}}],cleanup:{...graph.cleanup!,findings:[...graph.cleanup!.findings,{id:'old',resourceId:'i-demo',ruleId:'stopped-ec2',reviewClass:'inactive',observedAt:graph.collectedAt,fact:{ruleId:'stopped-ec2',resourceId:'i-demo',state:'stopped'}}]}};
+ const html=renderToStaticMarkup(createElement(CleanupWorkspace,{graph:stale,generation:0}));
+ assert.match(html,/archive-volume/);
+ assert.match(html,/상태가 달라져/);
+ assert.match(html,/목록 이력 조회·30일 분석 \(1개\)/);
+ assert.doesNotMatch(html,/restarted-instance/);
+});
 test('selected resource exposes collected tags without inferring an owner or creator',()=>{
  const tagged={...graph,nodes:[{...graph.nodes[0],tags:{Owner:'example-team',Name:'archive <test>','aws:cloudformation:stack-name':'example-stack'}}]};
  const html=renderToStaticMarkup(createElement(CleanupWorkspace,{graph:tagged,generation:0}));

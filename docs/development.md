@@ -49,6 +49,8 @@ Source runs load the repository's gitignored `.env`; existing environment variab
 
 See [`.env.example`](../.env.example). Configuration, credentials, cache entries, and local access files belong outside version control. Current graph snapshots and relationship history use `graph-v9` cache keys.
 
+The [shared metric catalog](../shared/src/metric-catalog.ts) defines the graph-wide query counts and time windows. The web client passes the displayed graph’s `collectedAt` to `/api/metrics`. If the graph for that credential source, account and region is missing or has changed, the server responds with HTTP 409 before calling `GetMetricData`.
+
 ## Checks and packaging
 
 ```bash

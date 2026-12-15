@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ChevronRight, CircleHelp, Info, LocateFixed, Search, ShieldCheck, TriangleAlert, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowRight, ChevronRight, CircleAlert, CircleHelp, Info, LocateFixed, Search, ShieldCheck, TriangleAlert, X } from 'lucide-react';
 import type { ResourceGraph, ResourceNode, WafRule } from '@orrery/shared';
 import { uiText, useLanguage } from '../i18n';
 import { SecurityEvidence } from '../components/SecurityEvidence';
@@ -15,7 +15,11 @@ const stateText = (state: SecurityState) => ({
 })[state];
 const label = (row: SecurityRow) => row.node.name + (row.stage ? ' / ' + row.stage : '');
 function State({ state }: { state: SecurityState }) {
-  return <span className={`sec-state ${state}`}>{stateText(state)}</span>;
+  return <span className={`sec-state ${state}`}>
+    {state==='gap' && <TriangleAlert size={15} aria-hidden/>}
+    {state==='review' && <CircleAlert size={15} aria-hidden/>}
+    {stateText(state)}
+  </span>;
 }
 function Resource({ row }: { row: SecurityRow }) {
   return <><TypeBadge type={row.node.type} /><span className="sec-label"><b title={label(row)}>{label(row)}</b><small>{uiText(TYPE_META[row.node.type].label)}</small></span></>;
@@ -23,6 +27,33 @@ function Resource({ row }: { row: SecurityRow }) {
 function ruleText(rule: WafRule) {
   return [rule.name, rule.action, rule.condition, ...rule.overrides?.map(o => o.name + ' ' + o.action) ?? []].join(' ');
 }
+function PagedRows({ rows, size, label, children }: {
+  rows: SecurityRow[]; size: number; label: string; children: (page: SecurityRow[]) => ReactNode;
+}) {
+  const [page, setPage] = useState(0);
+  const last = Math.max(0, Math.ceil(rows.length / size) - 1);
+  const current = Math.min(page, last);
+  const start = current * size;
+  const end = Math.min(rows.length, start + size);
+  const controls = useRef<HTMLElement>(null);
+  const move = (to: number) => {
+    setPage(to);
+    const nav = controls.current!;
+    nav.nextElementSibling?.scrollTo(0, 0);
+    nav.scrollIntoView({block:'nearest'});
+  };
+  return <>
+    {last > 0 && <nav className="sec-pages" aria-label={label} ref={controls}>
+      <span className="tnum" aria-live="polite">{start+1}–{end} / {rows.length}</span>
+      <button type="button" className="btn small" disabled={!current} onClick={()=>move(0)}>{uiText('처음')}</button>
+      <button type="button" className="btn small" disabled={!current} onClick={()=>move(current-1)}>{uiText('이전')}</button>
+      <button type="button" className="btn small" disabled={current===last} onClick={()=>move(current+1)}>{uiText('다음')}</button>
+      <button type="button" className="btn small" disabled={current===last} onClick={()=>move(last)}>{uiText('마지막')}</button>
+    </nav>}
+    {children(rows.slice(start, end))}
+  </>;
+}
+
 export function Security({ graph, openPolicy }: {graph:ResourceGraph; openPolicy:(id:string)=>void}) {
   const language = useLanguage();
   const selected = useStore(s => s.selectedId);
@@ -60,24 +91,28 @@ export function Security({ graph, openPolicy }: {graph:ResourceGraph; openPolicy
             inventory.current?.scrollIntoView({block:'start'});
           }}>{uiText('적용 누락 후보')} {entries.filter(row => row.state === 'gap').length}<ChevronRight size={14}/></button>
         </header>
-        <div className="sec-scroll sec-links">
-          {!entries.length && <p>{uiText('수집된 WAF 점검 대상이 없습니다.')}</p>}
-          {entries.map(row => <div className="sec-link" key={key(row)}>
-            <button type="button" onClick={() => select(row.node.id)}><Resource row={row}/></button>
-            <span className={`sec-wire ${row.policies?.length ? 'connected' : row.state}`} />
-            {row.policies?.length ? <div className="sec-policies">{row.policies.map(policyButton)}</div> :
-              <button type="button" title={row.reason} className={`sec-outcome ${row.state}`} onClick={() => select(row.node.id)}>{row.summary}<ChevronRight size={14}/></button>}
-          </div>)}
-        </div>
+        <PagedRows rows={entries} size={10} label={uiText('WAF 연결 현황')}>{page =>
+          <div className="sec-scroll sec-links">
+            {!entries.length && <p>{uiText('수집된 WAF 점검 대상이 없습니다.')}</p>}
+            {page.map(row => <div className="sec-link" key={key(row)}>
+              <button type="button" onClick={() => select(row.node.id)}><Resource row={row}/></button>
+              <span className={`sec-wire ${row.policies?.length ? 'connected' : row.state}`} />
+              {row.policies?.length ? <div className="sec-policies">{row.policies.map(policyButton)}</div> :
+                <button type="button" title={row.reason} className={`sec-outcome ${row.state}`} onClick={() => select(row.node.id)}>{row.summary}<ChevronRight size={14}/></button>}
+            </div>)}
+          </div>
+        }</PagedRows>
       </section>
       <section>
         <header><h2>{uiText('확인할 설정')}</h2><span>{uiText('검토 필요')} {rows.filter(r => r.state === 'review').length} · {uiText('미확인')} {rows.filter(r => r.state === 'unknown').length}</span></header>
-        <div className="sec-scroll">
-          {!checks.length && <p>{uiText('수집된 설정에서 검토 항목이 없습니다.')}</p>}
-          {checks.map(row => <button key={key(row)} type="button" className="sec-check" onClick={() => open(row)}>
-            <TypeBadge type={row.node.type}/><span className="sec-label"><b>{row.summary}</b><small title={label(row)}>{label(row)}</small></span><State state={row.state}/><ChevronRight size={15}/>
-          </button>)}
-        </div>
+        <PagedRows rows={checks} size={10} label={uiText('확인할 설정')}>{page =>
+          <div className="sec-scroll">
+            {!checks.length && <p>{uiText('수집된 설정에서 검토 항목이 없습니다.')}</p>}
+            {page.map(row => <button key={key(row)} type="button" className="sec-check" onClick={() => open(row)}>
+              <TypeBadge type={row.node.type}/><span className="sec-label"><b>{row.summary}</b><small title={label(row)}>{label(row)}</small></span><State state={row.state}/><ChevronRight size={15}/>
+            </button>)}
+          </div>
+        }</PagedRows>
       </section>
     </div>
     <section className="sec-inventory" ref={inventory}>
@@ -99,20 +134,22 @@ export function Security({ graph, openPolicy }: {graph:ResourceGraph; openPolicy
       </div>
       <p className="sec-help"><Info size={14}/>{uiText('활성 CloudFront와 공개형 ALB·REST 스테이지·GraphQL의 WAF, S3 버킷 차단, RDS·EBS·EFS 저장 암호화를 점검합니다. 후보는 정책 위반이나 실제 노출을 의미하지 않습니다.')}</p>
       {results.some(row=>row.endpoints?.length) && <p className="sec-help"><Info size={14}/>{uiText('주소를 누르면 브라우저에서 열립니다. REST API는 스테이지까지 포함합니다. 경로·GET 메서드·인증 설정에 따라 WAF가 없어도 403이 나올 수 있습니다.')}</p>}
-      <div className="sec-table">
-        <div className="sec-line sec-columns"><span>{uiText('자원')}</span><span>{uiText('주요 설정')}</span><span>{uiText('판단 근거')}</span><span>{uiText('확인 결과')}</span></div>
-        {results.map(row => <div key={key(row)} className={`sec-line ${selected===row.node.id?'picked':''}`}>
-          <button className="sec-resource" type="button" onClick={()=>open(row)}><Resource row={row}/></button>
-          <div>{row.summary}
-            {row.node.type === 'waf-acl' && <button className="link-btn" type="button" onClick={()=>open(row)}>{uiText('WAF 정책 보기')}</button>}
-            {row.policies?.map(acl => <button className="link-btn" key={acl.id} type="button" onClick={() => openPolicy(acl.id)}>{uiText('WAF 정책 보기')} · {acl.name}</button>)}
-          </div>
-          <SecurityEvidence row={row}/>
-          <State state={row.state}/>
-          <button className="icon-btn" type="button" title={uiText('지도에서 보기')} aria-label={uiText`${label(row)} 지도에서 보기`} onClick={()=>locate(row.node.id)}><LocateFixed size={16}/></button>
-        </div>)}
-        {!results.length && <p role="status">{uiText('현재 조건에 맞는 보안 설정이 없습니다.')}</p>}
-      </div>
+      <PagedRows key={JSON.stringify([group,state,q])} rows={results} size={25} label={uiText('보안 설정')}>{page =>
+        <div className="sec-table">
+          <div className="sec-line sec-columns"><span>{uiText('자원')}</span><span>{uiText('주요 설정')}</span><span>{uiText('판단 근거')}</span><span>{uiText('확인 결과')}</span></div>
+          {page.map(row => <div key={key(row)} className={`sec-line ${selected===row.node.id?'picked':''}`}>
+            <button className="sec-resource" type="button" onClick={()=>open(row)}><Resource row={row}/></button>
+            <div>{row.summary}
+              {row.node.type === 'waf-acl' && <button className="link-btn" type="button" onClick={()=>open(row)}>{uiText('WAF 정책 보기')}</button>}
+              {row.policies?.map(acl => <button className="link-btn" key={acl.id} type="button" onClick={() => openPolicy(acl.id)}>{uiText('WAF 정책 보기')} · {acl.name}</button>)}
+            </div>
+            <SecurityEvidence row={row}/>
+            <State state={row.state}/>
+            <button className="icon-btn" type="button" title={uiText('지도에서 보기')} aria-label={uiText`${label(row)} 지도에서 보기`} onClick={()=>locate(row.node.id)}><LocateFixed size={16}/></button>
+          </div>)}
+          {!results.length && <p role="status">{uiText('현재 조건에 맞는 보안 설정이 없습니다.')}</p>}
+        </div>
+      }</PagedRows>
     </section>
   </div>;
 }

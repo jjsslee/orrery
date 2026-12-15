@@ -16,7 +16,7 @@ const templateKey=(node:ts.TemplateLiteral)=>ts.isNoSubstitutionTemplateLiteral(
 test('English catalog covers presentation strings, server metric titles and collected property names',()=>{
  const missing:string[]=[];
  const check=(key:string,path:string)=>{if(/[가-힣]/.test(key)&&!Object.hasOwn(ENGLISH,normalizeMessage(key)))missing.push(`${path.slice(root.length)}: ${key}`)};
- for(const path of [...files(join(root,'web/src')),...files(join(root,'desktop/src')),...files(join(root,'server/src'))]){
+ for(const path of [...files(join(root,'web/src')),...files(join(root,'desktop/src')),...files(join(root,'server/src')),join(root,'shared/src/metric-catalog.ts')]){
   const source=ts.createSourceFile(path,readFileSync(path,'utf8'),ts.ScriptTarget.Latest,true);
   const name=(node:ts.PropertyName)=>ts.isIdentifier(node)||ts.isStringLiteralLike(node)?node.text:'';
   const inProps=(node:ts.Node):boolean=>!!node.parent&&(ts.isPropertyAssignment(node.parent)&&name(node.parent.name)==='props'||inProps(node.parent));
@@ -25,7 +25,7 @@ test('English catalog covers presentation strings, server metric titles and coll
     const value=node.arguments[0];if(value&&ts.isStringLiteralLike(value))check(value.text,path);
    }
    if(ts.isTaggedTemplateExpression(node)&&/^(uiText|desktopText|this\.text)$/.test(node.tag.getText(source)))check(templateKey(node.template),path);
-   if(ts.isPropertyAssignment(node)&&path.includes('/server/src/')){
+   if(ts.isPropertyAssignment(node)&&(path.includes('/server/src/')||path.endsWith('/metric-catalog.ts'))){
     if(inProps(node))check(name(node.name),path);
     if(name(node.name)==='label'&&ts.isStringLiteralLike(node.initializer))check(node.initializer.text,path);
    }

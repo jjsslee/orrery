@@ -56,10 +56,11 @@ export function MonitoringResources() {
   const extraTypes = [...new Set(all.map((resource) => resource.type))].filter((value) => !MONITORING_RESOURCE_TYPES.some(([known]) => known === value));
   const filtered = Boolean(filters.query || filters.tags.length || type !== 'all');
   const covered = MONITORING_RESOURCE_TYPES.filter(([value]) => m.resourceCoverage[value]?.complete).length;
+  const incomplete = Object.values(m.resourceCoverage).filter(entry => !entry.complete).length;
   const updateFilters = (patch: Partial<typeof filters>) => { setLimit(PAGE); useMonitoring.setState({ resourceFilters: { ...filters, ...patch } }); };
   const addTag = (key: string, value?: string) => updateFilters({ tags: appendResourceTag(filters.tags, { key, ...(value !== undefined ? { value } : {}) }), tagStatus: 'all' });
 
-  return <aside className="mw-panel mw-find" aria-label={uiText("자원 검색과 선택")}>
+  return <aside id="mw-find" className="mw-panel mw-find" aria-label={uiText("자원 검색과 선택")}>
     <header className="mw-panel-head">
       <h2>{uiText("자원 찾기")}</h2>
       <button type="button" className="icon-btn" aria-label={uiText("자원 목록 새로고침")} title={uiText("자원 목록 새로고침")} disabled={m.resourceLoading} onClick={() => void m.loadResourceTypes(MONITORING_RESOURCE_TYPES.map(([value]) => value), true)}><RefreshCw size={14} className={m.resourceLoading ? 'spin' : ''} /></button>
@@ -111,7 +112,7 @@ export function MonitoringResources() {
     </section>
 
     <details className="mw-coverage">
-      <summary>{uiText("조회 범위 ")}{covered}/{MONITORING_RESOURCE_TYPES.length}{uiText("개 유형")}{m.resourceLoading ? uiText(' · 확인 중') : ''}</summary>
+      <summary>{uiText("조회 범위 ")}{covered}/{MONITORING_RESOURCE_TYPES.length}{uiText("개 유형")}{m.resourceLoading ? uiText(' · 확인 중') : ''}{incomplete > 0 && <span className="mw-badge is-warn">{uiText`미확인 유형 ${incomplete}개`}</span>}</summary>
       <ul>{MONITORING_RESOURCE_TYPES.map(([value, label]) => <li key={value}><span>{label}</span><span>{!m.resourceCoverage[value] ? m.resourceLoading ? uiText('조회 대기') : uiText('미조회') : m.resourceCoverage[value]?.complete ? uiText('목록 확인') : uiText('일부 실패')}</span></li>)}</ul>
       <p>{uiText("현재 계정·리전의 목록입니다. 태그 권한이 없는 자원은 태그 검색에서 빠질 수 있습니다.")}</p>
     </details>

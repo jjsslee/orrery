@@ -25,7 +25,7 @@ export function MonitoringMetrics() {
   useEffect(() => { const host = chartHost.current; if (!host) return; const observer = new ResizeObserver(([entry]) => setWidth(Math.max(180, Math.floor(entry.contentRect.width)))); observer.observe(host); return () => observer.disconnect(); }, []);
   const selectRange = (start: number, end: number) => {
     const local = (time: number) => { const date = new Date(time); return new Date(time - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
-    useMonitoring.setState({ customStart: local(start), customEnd: local(end) }); m.setRange('custom');
+    m.setRange('custom', { customStart: local(start), customEnd: local(end) });
   };
   const domain = m.metrics ? { start: Date.parse(m.metrics.range.startTime), end: Date.parse(m.metrics.range.endTime) } : undefined;
   const valueDomains = new Map<string, { min: number; max: number }>();
@@ -90,7 +90,7 @@ export function MonitoringMetrics() {
         const name = resource?.name ?? uiText('찾을 수 없는 자원');
         const reference = m.referenceResource === key;
         const color = resource ? `var(--cat-${TYPE_META[resource.type].category})` : undefined;
-        return <article key={key} className={`mw-card ${reference ? 'is-reference' : ''}`} data-resource-key={key} aria-label={`${name} CloudWatch`}>
+        return <article key={key} className={`mw-card ${reference ? 'is-reference' : ''}`} tabIndex={-1} data-resource-key={key} aria-label={`${name} CloudWatch`}>
           <header className="mw-card-head">
             {resource && <TypeBadge type={resource.type} />}
             <div className="mw-card-title">

@@ -6,6 +6,8 @@ import { certificatesCollector, certificateStatus } from './certificates.ts';
 import { wafCollector } from './waf.ts';
 import { edgeCollector } from './edge.ts';
 import { ec2Collector } from './ec2.ts';
+import { runCollectors } from './index.ts';
+import { mergeStatus, preserveEc2Checks, STATUS_COLLECTORS, statusFromCollection } from '../graph/status.ts';
 import { s3Collector } from './s3.ts';
 import { discoveryCollector } from './discovery.ts';
 import { opensearchCollector } from './opensearch.ts';
@@ -18,6 +20,7 @@ import type { RelationCoverage, ResourceNode } from '@orrery/shared';
 
 const account = '000000000000';
 const region = 'ap-northeast-2';
+const scope = { account, region, source: 'profile:test' };
 function context(reply: (name: string, input: any, region: string) => any): CollectorContext {
   const clients = new ClientFactory(region, async () => ({ accessKeyId: 'dummy', secretAccessKey: 'dummy' }));
   const get = clients.get.bind(clients);
@@ -31,6 +34,191 @@ function context(reply: (name: string, input: any, region: string) => any): Coll
   }) as typeof clients.get;
   return { account, region, clients, limit: (fn) => fn(), log: () => {} };
 }
+
+for (const [collector, command, firstPage, id] of [
+  ['ec2', 'DescribeInstancesCommand', { Reservations: [{ Instances: [{ InstanceId: 'i-demo', State: { Name: 'stopped' } }] }], NextToken: 'more' }, 'ec2-instance:i-demo'],
+  ['network', 'DescribeVpcsCommand', { Vpcs: [{ VpcId: 'vpc-demo' }], NextToken: 'more' }, 'vpc:vpc-demo'],
+  ['lambda', 'ListFunctionsCommand', { Functions: [{ FunctionName: 'demo' }], NextMarker: 'more' }, 'lambda:demo'],
+  ['rds', 'DescribeDBInstancesCommand', { DBInstances: [{ DBInstanceIdentifier: 'demo' }], Marker: 'more' }, 'rds-instance:demo'],
+] as const) {
+  test(`${collector} keeps page one when page two fails and distinguishes a complete empty list`, async () => {
+    const ctx = context((name, input) => {
+      if (name !== command) return {};
+      if (input.Marker || input.NextToken) throw Object.assign(new Error('page two'), { name: 'AccessDenied' });
+      return firstPage;
+    });
+    const { outputs, reports } = await runCollectors(ctx, undefined, [collector]);
+    assert.deepEqual(outputs[0].nodes.map(n => n.id), [id]);
+    assert.equal(reports[0].ok, false);
+    assert.match(reports[0].error ?? '', /AccessDenied/);
+    assert.ok(outputs[0].coverage?.some(c => c.state === 'partial' && c.errorCode === 'AccessDenied' && !c.succeededAt));
+    if (collector === 'ec2') {
+      const cleanup = assembleGraph(outputs, reports, scope).cleanup!;
+      assert.equal(cleanup.coverage.find(c => c.ruleId === 'stopped-ec2')?.state, 'error');
+      assert.deepEqual(cleanup.findings, []);
+    }
+    const empty = await runCollectors(context(() => ({})), undefined, [collector]);
+    assert.equal(empty.reports[0].ok, true);
+    assert.equal(empty.outputs[0].nodes.length, 0);
+  });
+}
+
+function ec2Pass(state: string, check: 'ok' | 'impaired' | 'denied' | 'missing') {
+  return runCollectors(context(name => {
+    if (name === 'DescribeInstancesCommand') return { Reservations: [{ Instances: [{ InstanceId: 'i-demo', State: { Name: state } }] }] };
+    if (name === 'DescribeInstanceStatusCommand') {
+      if (check === 'denied') throw new Error('AccessDenied');
+      if (check !== 'missing') return { InstanceStatuses: [{ InstanceId: 'i-demo', InstanceStatus: { Status: check }, SystemStatus: { Status: 'ok' } }] };
+    }
+    return {};
+  }), undefined, ['ec2']);
+}
+
+test('partial route table inventory cannot establish an implicit main table for a subnet', async () => {
+  const result = await runCollectors(context((name, input) => {
+    if (name === 'DescribeSubnetsCommand') return { Subnets: ['explicit', 'unknown'].map(SubnetId => ({ SubnetId, VpcId: 'vpc-demo' })) };
+    if (name === 'DescribeRouteTablesCommand') {
+      if (input.NextToken) throw new Error('page two');
+      return { RouteTables: [
+        { RouteTableId: 'rt-main', VpcId: 'vpc-demo', Associations: [{ Main: true }] },
+        { RouteTableId: 'rt-explicit', VpcId: 'vpc-demo', Associations: [{ SubnetId: 'explicit' }] },
+      ], NextToken: 'more' };
+    }
+    return {};
+  }), undefined, ['network']);
+  assert.deepEqual(result.outputs[0].nodes.map(n => n.props['라우트 테이블']), ['rt-explicit', null]);
+});
+
+test('an incomplete volume list keeps individual volumes and cannot confirm all disks encrypted', async () => {
+  const result = await runCollectors(context((name, input) => {
+    if (name === 'DescribeInstancesCommand') return { Reservations: [{ Instances: [{ InstanceId: 'i-demo' }] }] };
+    if (name === 'DescribeVolumesCommand') {
+      if (input.NextToken) throw new Error('page two');
+      return { Volumes: [
+        { VolumeId:'vol-demo', Encrypted:true, Attachments:[{ InstanceId:'i-demo', State:'attached' }] },
+        { VolumeId:'vol-detached', State:'available', Attachments:[] },
+      ], NextToken:'more' };
+    }
+    return {};
+  }), undefined, ['ec2']);
+  const graph = assembleGraph(result.outputs, result.reports, scope);
+  assert.ok(graph.nodes.some(n => n.nativeId === 'vol-detached'));
+  assert.equal(graph.nodes.find(n => n.nativeId === 'i-demo')?.props['연결 EBS 암호화'], null);
+  assert.deepEqual(graph.cleanup!.findings, []);
+});
+
+test('full collection keeps the last check only across matching scopes', async () => {
+  const first = await ec2Pass('running', 'impaired');
+  const previous = assembleGraph(first.outputs, first.reports, scope);
+  const next = await ec2Pass('running', 'denied');
+  const graph = assembleGraph(next.outputs, next.reports, scope);
+  preserveEc2Checks(graph, { ...previous, account:'other' });
+  assert.equal(graph.nodes[0].props['마지막 상태 검사'], null);
+  preserveEc2Checks(graph, previous);
+  assert.equal(graph.nodes[0].status, 'unknown');
+  assert.equal(graph.nodes[0].props['마지막 상태 검사'], 'ok / impaired');
+  assert.equal(graph.nodes[0].props['상태 검사 확인 시각'], previous.nodes[0].props['상태 검사 확인 시각']);
+});
+
+test('live refresh skips ELB configuration but updates cached rule edges, target health and alarms', async () => {
+  const calls: string[] = [];
+  const lbs = Array.from({ length:20 }, (_,i) => ({ LoadBalancerArn:`lb-${i}`, LoadBalancerName:`lb-${i}`, Type:'application', State:{Code:'active'} }));
+  const groups = Array.from({ length:40 }, (_,i) => ({ TargetGroupArn:`tg-${i}`, TargetGroupName:`tg-${i}`, TargetType:'ip', LoadBalancerArns:[`lb-${i%20}`] }));
+  let live = false;
+  const ctx = context((name, input) => {
+    calls.push(name);
+    if (name === 'DescribeLoadBalancersCommand') return { LoadBalancers:lbs };
+    if (name === 'DescribeTargetGroupsCommand') return { TargetGroups:groups };
+    if (name === 'DescribeListenersCommand') {
+      const index = Number(input.LoadBalancerArn.split('-')[1]);
+      return { Listeners:[index,index + 20].map(i => ({ ListenerArn:`listener-${i}`, Protocol:'HTTPS', Port:443 })) };
+    }
+    if (name === 'DescribeRulesCommand') return { Rules:[{ RuleArn:input.ListenerArn, Actions:[{ Type:'forward', TargetGroupArn:input.ListenerArn.replace('listener','tg') }] }] };
+    if (name === 'DescribeTargetHealthCommand') return { TargetHealthDescriptions:[{ Target:{Id:'192.0.2.1',Port:8080}, TargetHealth:{State:live?'unhealthy':'healthy'} }] };
+    return {};
+  });
+  const initial = await runCollectors(ctx, undefined, STATUS_COLLECTORS);
+  assert.equal(initial.budget.calls, 121);
+  const graph = assembleGraph(initial.outputs, initial.reports, scope);
+  const rules = graph.edges.filter(e => e.configurationId?.startsWith('rule|'));
+  assert.equal(rules.length, 40);
+  assert.ok(rules.every(e => e.status === 'healthy'));
+  const afterFullPass = statusFromCollection(graph);
+  assert.equal(calls.length, 121);
+  assert.equal(afterFullPass.nodes['target-group:tg-0'].props?.['정상/전체'], '1/1');
+  assert.ok(rules.every(e => afterFullPass.edges[e.id] === 'healthy'));
+  assert.equal(afterFullPass.statusObservation?.succeededAt, graph.collectedAt);
+  graph.nodes.push({ id:'lambda:demo', nativeId:'demo', name:'demo', type:'lambda', region, category:'compute', status:'healthy', props:{} });
+  live = true;
+  calls.length = 0;
+  const liveContext = { ...ctx, statusGraph: graph };
+  const tick = await runCollectors(liveContext, undefined, STATUS_COLLECTORS);
+  assert.equal(tick.budget.calls, 58);
+  assert.equal(calls.filter(c => c === 'DescribeTargetHealthCommand').length, 40);
+  assert.ok(!calls.some(c => ['DescribeListenersCommand','DescribeRulesCommand','DescribeTagsCommand'].includes(c)));
+  tick.outputs.push({ nodes:[], edges:[], alarms:[{name:'demo',region,namespace:'AWS/Lambda',state:'ALARM',dimensions:{FunctionName:'demo'}}] });
+  tick.reports.push({collector:'alarms',ok:true,durationMs:0,nodes:0,edges:0});
+  const bundle = mergeStatus(graph, tick.outputs, tick.reports);
+  assert.ok(rules.every(e => bundle.edges[e.id] === 'critical' && e.status === 'critical'));
+  assert.equal(bundle.nodes['target-group:tg-0'].status, 'critical');
+  assert.equal(bundle.nodes['ip-target:tg-0/192.0.2.1:8080'].status, 'critical');
+  assert.equal(bundle.nodes['lambda:demo'].status, 'critical');
+});
+
+test('returning status after a full pass keeps alarm and runtime errors without unrelated warnings', async () => {
+  const result = await ec2Pass('running', 'denied');
+  const graph = assembleGraph(result.outputs, result.reports, scope);
+  graph.reports.push({ collector:'s3', ok:false, error:'other failure', nodes:0, edges:0, durationMs:1 });
+  graph.alarmObservation = { attemptedAt:graph.collectedAt, error:'No alarm access' };
+  const bundle = statusFromCollection(graph);
+  assert.equal(bundle.nodes['ec2-instance:i-demo'].status, 'unknown');
+  assert.equal(bundle.statusObservation?.succeededAt, undefined);
+  assert.match(bundle.statusObservation?.error ?? '', /AccessDenied/);
+  assert.doesNotMatch(bundle.statusObservation?.error ?? '', /other failure/);
+  assert.equal(bundle.alarmObservation?.error, 'No alarm access');
+  assert.deepEqual(bundle.scope, scope);
+});
+
+test('running alone cannot clear an impaired check if status checks are unavailable', async () => {
+  const initial = await ec2Pass('running', 'impaired');
+  const graph = assembleGraph(initial.outputs, initial.reports, scope);
+  const node = graph.nodes[0];
+  assert.equal(node.status, 'critical');
+  const lastCheck = node.props['상태 검사 확인 시각'];
+  for (const check of ['denied', 'missing'] as const) {
+    const result = await ec2Pass('running', check);
+    const update = mergeStatus(graph, result.outputs, result.reports);
+    assert.equal(node.status, 'unknown');
+    assert.equal(update.nodes[node.id].status, 'unknown');
+    assert.match(node.statusLabel ?? '', /미확인/);
+    assert.equal(node.props['상태'], 'running');
+    assert.equal(node.props['상태 검사'], null);
+    assert.equal(update.nodes[node.id].props?.['마지막 상태 검사'], 'ok / impaired');
+    assert.ok(lastCheck);
+    assert.equal(node.props['상태 검사 확인 시각'], lastCheck);
+  }
+  const ok = await ec2Pass('running', 'ok');
+  const update = mergeStatus(graph, ok.outputs, ok.reports);
+  assert.equal(node.status, 'healthy');
+  assert.equal(update.nodes[node.id].props?.['마지막 상태 검사'], null);
+  assert.equal(node.props['상태 검사'], 'ok / ok');
+});
+
+test('live EC2 transitions update details and retire a stale stopped finding until a full scan', async () => {
+  const initial = await ec2Pass('stopped', 'missing');
+  const graph = assembleGraph(initial.outputs, initial.reports, scope);
+  const node = graph.nodes[0];
+  assert.equal(graph.cleanup!.findings.length, 1);
+  for (const state of ['running', 'stopped']) {
+    const result = await ec2Pass(state, state === 'running' ? 'ok' : 'missing');
+    const update = mergeStatus(graph, result.outputs, result.reports);
+    assert.equal(node.statusLabel, state);
+    assert.equal(node.props['상태'], state);
+    assert.equal(update.nodes[node.id].props?.['상태'], state);
+    assert.equal(graph.cleanup!.findings.length, 0);
+    assert.deepEqual(update.cleanup, graph.cleanup);
+  }
+});
 
 test('Scheduler paginates, separates same names by group, omits payload and preserves inaccessible schedules', async () => {
   const ctx = context((name, input) => {

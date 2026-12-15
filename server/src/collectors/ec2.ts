@@ -19,7 +19,7 @@ import { AutoScalingClient, paginateDescribeAutoScalingGroups } from '@aws-sdk/c
 import type { CleanupDiscovery, ResourceEdge, ResourceNode, Status } from '@orrery/shared';
 import type { Collector, CollectorContext } from './types.ts';
 import { edge, iso, nameFromTags, nid, statusFromState, tagsToRecord } from './ids.ts';
-import { attempt, collect, errMsg, roleNameFromArn } from './util.ts';
+import { attempt, collect, roleNameFromArn } from './util.ts';
 
 import { observeCleanup } from '../cleanup/observe.ts';
 
@@ -94,24 +94,22 @@ async function run(ctx: CollectorContext) {
   const cleanup: CleanupDiscovery = { facts: [], coverage: [] };
   const edges: ResourceEdge[] = [];
 
-  const reservations = await observeCleanup(cleanup, 'stopped-ec2', 'DescribeInstances', () => collect(paginateDescribeInstances({ client: ec2 }, {}), (p) => p.Reservations));
+  // Record incomplete cleanup evidence before recovering earlier pages for the map.
+  const reservations = await attempt(ctx, 'ec2 DescribeInstances', () =>
+    observeCleanup(cleanup, 'stopped-ec2', 'DescribeInstances', () => collect(paginateDescribeInstances({ client: ec2 }, {}), (p) => p.Reservations))) ?? [];
   const instances: Instance[] = reservations.flatMap((r) => r.Instances ?? []).filter((i) => i.State?.Name !== 'terminated');
 
   // Secondary signals are best-effort: a failure here must not hide the instances.
-  const [statuses, volumes, asgs] = await Promise.all([
-    collect(paginateDescribeInstanceStatus({ client: ec2 }, { IncludeAllInstances: false }), (p) => p.InstanceStatuses).catch((err) => {
-      ctx.log(`[ec2] DescribeInstanceStatus 실패: ${errMsg(err)}`);
-      return [];
-    }),
-    observeCleanup(cleanup, 'detached-ebs', 'DescribeVolumes', () => collect(paginateDescribeVolumes({ client: ec2 }, {}), (p) => p.Volumes)).catch((err) => {
-      ctx.log(`[ec2] DescribeVolumes 실패: ${errMsg(err)}`);
-      return [];
-    }),
-    collect(paginateDescribeAutoScalingGroups({ client: asgClient }, {}), (p) => p.AutoScalingGroups).catch((err) => {
-      ctx.log(`[ec2] DescribeAutoScalingGroups 실패: ${errMsg(err)}`);
-      return [];
-    }),
+  const [{statuses, checkedAt}, volumes, asgs] = await Promise.all([
+    attempt(ctx, 'ec2 DescribeInstanceStatus', () =>
+      collect(paginateDescribeInstanceStatus({ client: ec2 }, { IncludeAllInstances: false }), (p) => p.InstanceStatuses))
+      .then(v => ({ statuses: v ?? [], checkedAt: new Date().toISOString() })),
+    attempt(ctx, 'ec2 DescribeVolumes', () =>
+      observeCleanup(cleanup, 'detached-ebs', 'DescribeVolumes', () => collect(paginateDescribeVolumes({ client: ec2 }, {}), (p) => p.Volumes))).then(v => v ?? []),
+    attempt(ctx, 'ec2 DescribeAutoScalingGroups', () =>
+      collect(paginateDescribeAutoScalingGroups({ client: asgClient }, {}), (p) => p.AutoScalingGroups)).then(v => v ?? []),
   ]);
+  const volumesComplete = cleanup.coverage.some(c => c.ruleId === 'detached-ebs' && c.state === 'complete');
 
   const subnets = asgs.length ? await attempt(ctx, 'asg subnets', () => collect(paginateDescribeSubnets({ client: ec2 }, {}), p => p.Subnets)) ?? [] : [];
   const vpcBySubnet = new Map(subnets.map(s => [s.SubnetId, s.VpcId]));
@@ -146,6 +144,9 @@ async function run(ctx: CollectorContext) {
     } else if (state === 'running' && h && (h.instance === 'initializing' || h.system === 'initializing')) {
       status = 'warning';
       statusLabel = 'initializing';
+    } else if (state === 'running' && (h?.instance !== 'ok' || h.system !== 'ok')) {
+      status = 'unknown';
+      statusLabel = '상태 검사 미확인';
     }
     const vol = volumesByInstance.get(id);
     const profileName = roleNameFromArn(i.IamInstanceProfile?.Arn);
@@ -171,11 +172,13 @@ async function run(ctx: CollectorContext) {
         AMI: i.ImageId ?? null,
         플랫폼: i.PlatformDetails ?? i.Platform ?? null,
         '시작 시각': iso(i.LaunchTime),
-        볼륨: vol ? volumeLabel(vol) : null,
-        '연결 EBS 암호화': vol?.unencrypted?.length ? false : vol && vol.encrypted === vol.count ? true : null,
+        볼륨: volumesComplete && vol ? volumeLabel(vol) : null,
+        '연결 EBS 암호화': vol?.unencrypted?.length ? false : volumesComplete && vol && vol.encrypted === vol.count ? true : null,
         '미암호화 EBS': vol?.unencrypted?.map(v => v.id ?? '—').join(', ') || null,
         'IAM 프로파일': profileName ?? null,
         '상태 검사': h ? `${h.system ?? '-'} / ${h.instance ?? '-'}` : null,
+        '마지막 상태 검사': null,
+        '상태 검사 확인 시각': h ? checkedAt : null,
         아키텍처: i.Architecture ?? null,
       },
       tags,

@@ -43,3 +43,10 @@ test('first visits are remembered per view, with a session fallback if storage i
     else Reflect.deleteProperty(globalThis, 'window');
   }
 });
+
+test('visiting one tour suppresses automatic dialogs elsewhere while manual steps remain available', async () => {
+  const tour = await import('./viewTour');
+  markTourSeen('types');
+  assert.equal(tour.shouldStartTour(),false);
+  assert.ok(tourSteps('cleanup').length > 1);
+});

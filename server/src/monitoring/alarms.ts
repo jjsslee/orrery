@@ -1,7 +1,7 @@
 import { CloudWatchClient, DescribeAlarmsCommand, DescribeAlarmHistoryCommand, type MetricAlarm, type CompositeAlarm } from '@aws-sdk/client-cloudwatch';
 import type { AlarmRecord, AlarmMetric, AlarmInfo, MonitoringAlarmSnapshot, MonitoringScope, MonitoringResource, AlarmHistorySnapshot } from '@orrery/shared';
 import type { ClientFactory } from '../aws/clients.ts';
-import { queriesForNode } from '../metrics/cloudwatch.ts';
+import { alarmIndex } from '../metrics/alarm-index.ts';
 import { scopeKey } from '../aws/sessions.ts';
 
 export interface MonitoringSession extends MonitoringScope { clients: ClientFactory }
@@ -31,15 +31,32 @@ export function alarmRecord(a: MetricAlarm | CompositeAlarm, region: string): Al
 
 /** Keep every alarm. Only exact supported dimension sets establish resource links. */
 export function mapAlarms(alarms: AlarmRecord[], resources: MonitoringResource[]): AlarmRecord[] {
-  const matches = (m: AlarmMetric, r: MonitoringResource, region: string) => queriesForNode({ id: r.key, type: r.type, nativeId: r.nativeId, name: r.name, arn: r.arn, region: r.region, category: 'compute', status: 'unknown', props: r.props }).some((query) => (query.region ?? r.region) === region && query.spec.namespace === m.namespace && query.dims.length > 0 && query.dims.every((d) => d.Name && d.Value && m.dimensions[d.Name] === d.Value));
+  if (!alarms.length) return [];
+  const resolve = alarmIndex(resources);
   return alarms.map((alarm) => {
-    const resourceKeys = resources.filter((r) => alarm.metrics.some((m) => matches(m, r, alarm.region))).map((r) => r.key);
-    return { ...alarm, resourceKeys, mapping: resourceKeys.length ? 'matched' : 'unresolved' };
+    const direct = new Set<string>(), parents = new Set<string>();
+    const contexts = new Map<string, Set<string>>();
+    for (const metric of alarm.metrics) {
+      const match = resolve(alarm.region, metric);
+      if (!match) continue;
+      direct.add(match.key);
+      if (match.parentKey) parents.add(match.parentKey);
+      if (match.contextId) {
+        const ids = contexts.get(match.key) ?? new Set<string>();
+        ids.add(match.contextId);
+        contexts.set(match.key, ids);
+      }
+    }
+    return {
+      ...alarm, resourceKeys: [...direct], mapping: direct.size ? 'matched' : 'unresolved',
+      relatedResourceKeys: parents.size ? [...parents].filter(key => !direct.has(key)) : undefined,
+      contextIdsByResource: contexts.size ? Object.fromEntries([...contexts].map(([key, ids]) => [key, [...ids]])) : undefined,
+    };
   });
 }
 
 export function graphAlarmInfos(alarms: AlarmRecord[]): AlarmInfo[] {
-  return alarms.flatMap((a) => a.metrics.map((m) => ({ name: a.name, state: a.state, namespace: m.namespace, metric: m.metric, dimensions: m.dimensions })));
+  return alarms.flatMap((a) => a.metrics.map((m) => ({ name: a.name, region: a.region, state: a.state, namespace: m.namespace, metric: m.metric, dimensions: m.dimensions })));
 }
 
 /** Shared by topology status and monitoring; consumers never cancel shared AWS work. */

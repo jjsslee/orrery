@@ -59,13 +59,17 @@ The Windows build has no publisher signature, so SmartScreen may warn you on fir
 3. **Find a resource.** Search by name, narrow by type/status/tag, then select a node to inspect its details and connections.
 4. **Follow the question.** Use **모니터링** (“Monitoring”) to select resources, compare supported metrics, and inspect their mapped alarms.
 
-Each tab offers a step-by-step tour on your first visit. Select **Skip** or press Esc to close it. Use **Tour** (the question mark at the top) to replay it at any time.
+A tour opens once on your first connected screen. Choose **Skip all tours** or press Esc to close it. Select **Tour** (the question mark at the top) on any tab to see its walkthrough.
 
-Topology starts in **Paths**. Switch to **Isometric** for placement along the same path or **Full map** for the original relationship view. In any view, drag an empty area to pan and use the mouse wheel or pinch on a trackpad to zoom.
+Topology starts in **Paths**. Switch to **Isometric** for placement along the same path or **Full map** for the original relationship view. Drag to pan and use the mouse wheel or trackpad to zoom. Choose **Fit all** to see the whole path or **Return to start** to go back to the first resource. In **Full map**, focus a node and press Enter or Space to open its details. Press Esc to return.
+
+**Topology** and **Resources** search the same names, IDs, ARNs, properties and tags. **Query all metrics** covers all supported resources in the current configuration, regardless of filters. Review the resource and metric counts next to the button before starting. CloudWatch charges may apply.
 
 In **Security**, select **Potential gap** under **WAF associations** to see entry points that may need a Web ACL. In **Security settings**, search by domain and click a URL to open it in your browser. REST API URLs include the deployment stage. Click **Show on map** at the end of a row to locate the resource. Choose **WAF policy** to inspect and search rules. Incomplete reads are marked separately.
 
 **Data** shows how many attached disks are unencrypted, followed by each volume’s name, size, device and ID when available. If an older snapshot has only IDs, collect the configuration again to refresh the details.
+
+In **IAM · KMS**, role trust policies show full principal ARNs, a total count, and the first two entries. Expand the list to see the rest. Choose **Rediscover** if the cached snapshot contains only an older summary.
 
 No Orrery account or hosted backend is required. AWS credentials are resolved on your computer and used to authenticate directly to AWS. Resource metadata and settings are cached locally; see [security and privacy](docs/security.md).
 
@@ -96,7 +100,9 @@ AWS resources rarely tell the whole story on their own. Orrery brings their plac
 
 *Select resources, compare trends, and keep alarm context nearby. All values in this screenshot are synthetic demonstration data.*
 
-Monitoring starts with the resources you choose. Compare supported service metrics over a common time range, inspect missing or partial results, and save a selection for later. Optional automatic refresh runs while the monitoring view is visible.
+Monitoring starts with the resources you choose. In narrow windows, add a resource and select **Chart view**. Compare supported service metrics over a common time range, inspect missing or partial results, and save a selection for later. Optional automatic refresh runs while the monitoring view is visible.
+
+Selecting the same range keeps the chart. Choose **Refresh** to fetch new values. The map and Monitoring match alarms by metric region, namespace, and the full set of dimensions. ALB and ECS cluster cards list **Child resource alarms** separately.
 
 **AWS charges can apply to metric queries even though they are read-only.** Review the selected resources and time range before querying. Orrery's request limits do not guarantee an AWS cost ceiling.
 
@@ -111,6 +117,8 @@ If the new app does not start successfully, Orrery attempts to restore the previ
 - Work with one selected account and region at a time. Service coverage and alarm mapping are bounded; this is not an all-services AWS inventory or a 24/7 incident service.
 - Relationships describe collected configuration, not proof that traffic is flowing, access is allowed, or one resource caused another's failure.
 - Missing permissions, incomplete collection, and missing metric data remain distinct from a healthy or unused resource.
+- When a later EC2, VPC, Lambda, or RDS page fails, earlier results remain visible. Missing EC2 status checks appear as unverified. Restarted instances leave the stopped candidate list.
+- Live refresh skips manual scans in progress. History distinguishes failed lookups from relationship changes and tracks domain changes under the same CloudFront origin ID.
 - Each configuration scan stops at 3,000 SDK commands or 5 minutes, whichever comes first, and shows the results collected so far. The command count excludes internal SDK retries and alarm lookups.
 - Cached infrastructure metadata is stored locally in plaintext. Protect your device and use an appropriately scoped AWS profile.
 - Native Windows update/recovery and real release-to-release upgrades still need real-device validation. See each [release's notes](https://github.com/jjsslee/orrery/releases) for its tested scope.
@@ -123,6 +131,8 @@ Open an [issue](https://github.com/jjsslee/orrery/issues) with your app version,
 
 ### CodePipeline deployment status
 
+If account verification fails, follow the sign-in instructions and select **Reconnect**. Reconnecting to the same profile preserves your selected region. A change in credential source, account, or region clears the previous view's data while Orrery verifies the new connection.
+
 Open **CodePipeline → Add pipelines** to monitor multiple pipelines as stage flows. Select a row name to inspect actions, AWS failure messages and execution history on the right. Name/tag search and status filters only affect visible rows. The × button removes a pipeline from your board, never from AWS.
 
 Click a pending approval node in the board or inspector to open its pipeline in AWS Console. Check the account in your browser's AWS session before approving there. Orrery does not submit approvals itself.
@@ -133,7 +143,7 @@ Tags load on screen entry and **Refresh list and tags**, independently of execut
 
 Selections are saved automatically in browser localStorage, separately by profile, account and region, and restored on reload or restart. They do not sync across devices. Storage failures are shown explicitly. Deleted or inaccessible pipelines stay selected with a read error until removed manually.
 
-While visible, the board checks every 15 seconds when executions are running/stopping, otherwise every 60 seconds to discover new runs. Up to three pipelines are queried concurrently; one failure does not block other rows. Leaving the screen or changing scope cancels old requests. Historical selection in the inspector never replaces the latest execution on the board. Use **Follow latest execution** to return. History loads in pages of 20.
+While visible, the board checks every 15 seconds when executions are running/stopping, otherwise every 60 seconds to discover new runs. Each poll checks execution history and reuses details only for unchanged completed runs. Manual refresh also fetches their details. Up to three pipelines are queried concurrently. One failure does not block other rows. Leaving the screen or changing scope cancels old requests. Historical selection in the inspector never replaces the latest execution on the board. Use **Follow latest execution** to return. History loads in pages of 20.
 
 Stage names and counts come from the execution’s pipeline version. Approval waits require an AWS Approval action. The board uses the latest attempt per action; the inspector preserves retry history. Missing or incomplete actions never imply stage success. CodeBuild logs are not fetched. No mutations, retries or approvals are offered.
 

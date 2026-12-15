@@ -15,7 +15,7 @@ export interface RunResult {
 }
 
 export async function runCollectors(
-  base: { region: string; account: string; clients: ClientFactory; log?: (m: string) => void },
+  base: { region: string; account: string; clients: ClientFactory; log?: (m: string) => void; statusGraph?: CollectorContext['statusGraph'] },
   onReport?: (report: CollectorReport) => void,
   only?: string[],
 ): Promise<RunResult> {

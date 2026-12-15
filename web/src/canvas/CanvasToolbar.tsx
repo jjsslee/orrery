@@ -41,8 +41,8 @@ export function CanvasToolbar({ scene, laying }: { scene?: Scene; laying: boolea
         ))}
       </div>
       <div className="tb-sep" />
-      <div className="tb-status">
-        {laying ? <span className="tb-laying">{uiText("배치 계산 중")}</span> : scene ? <span>{uiText("자원 ")}{scene.visible.toLocaleString(locale())}{uiText("개 · 관계 ")}{scene.edges.length.toLocaleString(locale())}{uiText("개")}{scene.hidden ? uiText` · 숨김 ${scene.hidden}` : ''}{scene.hiddenMatches ? uiText` · 숨겨진 검색 결과 ${scene.hiddenMatches}` : ''}</span> : null}
+      <div className={scene?.directMatches == null ? "tb-status" : "tb-status tb-filtered"}>
+        {laying ? <span className="tb-laying">{uiText("배치 계산 중")}</span> : scene ? <span>{scene.directMatches == null ? uiText`자원 ${scene.visible.toLocaleString(locale())}개` : uiText`직접 일치 ${scene.directMatches}개 · 관련 자원 ${scene.visible - scene.directMatches}개`} · {uiText("관계")} {scene.edges.length.toLocaleString(locale())}{uiText("개")}{scene.hidden ? uiText` · 숨김 ${scene.hidden}` : ''}{scene.hiddenMatches ? uiText` · 숨겨진 검색 결과 ${scene.hiddenMatches}` : ''}</span> : null}
       </div>
     </div>
   );

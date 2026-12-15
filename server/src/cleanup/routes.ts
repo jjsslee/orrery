@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import type { CleanupHistory, ResourceGraph } from '@orrery/shared';
+import { cleanupStateMatches, type CleanupHistory, type ResourceGraph } from '@orrery/shared';
 import type { ClientFactory } from '../aws/clients.ts';
 import { lookupCleanupHistory } from './history.ts';
 interface Session {source:string;account:string;region:string;clients:ClientFactory}
@@ -14,6 +14,7 @@ export function registerCleanupRoutes(app: FastifyInstance, session:(query:Recor
     if(!snapshot||snapshot.scope.source!==s.source||snapshot.scope.account!==s.account||snapshot.scope.region!==s.region)throw Object.assign(new Error('점검 근거를 다시 수집하세요.'),{statusCode:409});
     const finding=snapshot.findings.find(f=>f.id===req.body.findingId),node=graph.nodes.find(n=>n.id===finding?.resourceId);
     if(!finding||!node)throw Object.assign(new Error('현재 구성에서 확인된 점검 자원을 선택하세요.'),{statusCode:404});
+    if(!cleanupStateMatches(finding,node))throw Object.assign(new Error('구성 수집 후 변경 기록이 있습니다. 구성을 다시 수집하세요.'),{statusCode:409});
     const key=JSON.stringify([s.source,s.account,s.region,graph.collectedAt,finding.id]);
     const hit=cache.get(key);if(hit&&Date.now()-hit.time<5*60_000)return hit.value;
     if(pending.has(key))return pending.get(key)!;

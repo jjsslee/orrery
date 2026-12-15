@@ -11,6 +11,7 @@ import type { MonitoringResource, MonitoringResourceIndex, MonitoringResourceTyp
 import type { MonitoringSession } from './alarms.ts';
 import { nid, tagsToRecord } from '../collectors/ids.ts';
 import { queriesForNode } from '../metrics/cloudwatch.ts';
+import { targetGroupAlbs } from '../metrics/alarm-index.ts';
 import { scopeKey } from '../aws/sessions.ts';
 
 export const MONITORING_TYPES: MonitoringResourceType[] = MONITORING_RESOURCE_TYPES.map(([type]) => type);
@@ -117,8 +118,7 @@ export async function listMonitoringResources(s: MonitoringSession, type: Monito
 }
 
 function nodeResource(node: ResourceNode, account: string, region: string, nodes: ResourceNode[] = []): MonitoringResource {
-    const loadBalancers: unknown = (() => { try { return JSON.parse(String(node.props._applicationLoadBalancers ?? '[]')); } catch { return []; } })();
-    const metricContexts = node.type === 'target-group' && Array.isArray(loadBalancers) ? loadBalancers.filter((arn): arn is string => typeof arn === 'string' && arn.startsWith(`arn:aws:elasticloadbalancing:${region}:${account}:loadbalancer/app/`)).map(arn => ({id:arn,label:nodes.find(n => n.arn === arn)?.name ?? arn,loadBalancerArn:arn,region:region})) : undefined;
+    const metricContexts = node.type === 'target-group' ? targetGroupAlbs(node, account).map(arn => ({ id: arn, label: nodes.find(n => n.arn === arn)?.name ?? arn, loadBalancerArn: arn, region })) : undefined;
     const queries = queriesForNode(metricContexts?.length ? {...node,props:{...node.props,_metricLoadBalancerArn:metricContexts[0].loadBalancerArn}} : node);
     const metricsSupported = queries.length > 0;
     const otherRegion = queries.find((q) => q.region && q.region !== region)?.region;

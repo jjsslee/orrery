@@ -55,23 +55,34 @@ async function run(ctx: CollectorContext) {
   const cleanup: CleanupDiscovery = { facts: [], coverage: [] };
   const edges: ResourceEdge[] = [];
 
-  const [lbs, tgs] = await Promise.all([
+  const [lbs, listedGroups] = await Promise.all([
     collect(paginateDescribeLoadBalancers({ client: elb }, {}), (p) => p.LoadBalancers),
     observeCleanup(cleanup, 'empty-target-group', 'DescribeTargetGroups', () => collect(paginateDescribeTargetGroups({ client: elb }, {}), (p) => p.TargetGroups)),
   ]);
+
+  const tracked = ctx.statusGraph && new Set(ctx.statusGraph.nodes.filter(n => n.type === 'target-group').map(n => n.nativeId));
+  const tgs = tracked ? listedGroups.filter(tg => tg.TargetGroupArn && tracked.has(tg.TargetGroupArn)) : listedGroups;
+  // Match fresh health to every existing weighted rule without overwriting the cached rule definitions.
+  if (ctx.statusGraph) {
+    for (const e of ctx.statusGraph.edges) {
+      if (e.kind === 'targets' && e.source.startsWith('load-balancer:') && e.target.startsWith('target-group:')) {
+        edges.push({ id: e.id, source: e.source, target: e.target, kind: e.kind });
+      }
+    }
+  }
 
   const listenerArns = new Map<string, string[]>();
   const ruleSummaries = new Map<string, string[]>();
   const listenerSummary = new Map<string, string[]>();
   const tgHealth = new Map<string, TargetHealthDescription[]>();
   const tagsByArn = new Map<string, Record<string, string> | undefined>();
-  const taggable = [...lbs.map((lb) => lb.LoadBalancerArn), ...tgs.map((tg) => tg.TargetGroupArn)].filter((a): a is string => Boolean(a));
+  const taggable = ctx.statusGraph ? [] : [...lbs.map((lb) => lb.LoadBalancerArn), ...tgs.map((tg) => tg.TargetGroupArn)].filter((a): a is string => Boolean(a));
   await Promise.all([
     ...chunk(taggable, 20).map(async (batch) => {
       const res = await attempt(ctx, 'elb tags', () => elb.send(new DescribeTagsCommand({ ResourceArns: batch })));
       for (const d of res?.TagDescriptions ?? []) if (d.ResourceArn) tagsByArn.set(d.ResourceArn, tagsToRecord(d.Tags));
     }),
-    ...lbs.map(async (lb) => {
+    ...(ctx.statusGraph ? [] : lbs).map(async (lb) => {
       if (!lb.LoadBalancerArn) return;
       const listeners = await attempt(ctx, `elb listeners ${lb.LoadBalancerName}`, () =>
         collect(paginateDescribeListeners({ client: elb }, { LoadBalancerArn: lb.LoadBalancerArn }), (p) => p.Listeners),

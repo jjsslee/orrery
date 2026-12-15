@@ -35,7 +35,7 @@ export function pathIndex(input: SceneInput) {
     .sort((a,b) => Number(matched.has(b.id)) - Number(matched.has(a.id))
       || Number(next.has(b.id)) - Number(next.has(a.id)) || priority(a) - priority(b)
       || Number(!!TYPE_META[a.type].plate) - Number(!!TYPE_META[b.type].plate) || a.name.localeCompare(b.name));
-  return { byId, next, previous, choices, hiddenMatches, ghosts };
+  return { byId, next, previous, choices, matched, hiddenMatches, ghosts };
 }
 export type PathIndex = ReturnType<typeof pathIndex>;
 export interface PathPoint {

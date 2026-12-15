@@ -75,6 +75,12 @@ export function tourSeen(view: ViewMode): boolean {
   catch { return false; }
 }
 
+// Recognize visits from previous versions too. Other tabs keep their manual help.
+export function shouldStartTour(): boolean {
+  const views: ViewMode[] = ['topology', 'types', 'monitoring', 'pipelines', 'security', 'cleanup'];
+  return !views.some(tourSeen);
+}
+
 export function markTourSeen(view: ViewMode) {
   sessionViews.add(view);
   try { window.localStorage.setItem(storageKey(view), '1'); }

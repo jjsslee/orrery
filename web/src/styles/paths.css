@@ -85,20 +85,25 @@
 .path-footer i { display:inline-block; width:24px; border-top:2px solid var(--path-color); }
 .path-footer i.dotted { border-top:2px dashed var(--ink-3); margin-left:6px; }
 .path-footer div { margin-left:auto; color:var(--ink-2); }
+.path-footer strong { color:var(--ink-2); font-weight:600; font-variant-numeric:tabular-nums; }
+.path-footer div button:hover { color:var(--ink); }
 .path-footer div button:nth-child(2) { min-width:36px; font-variant-numeric:tabular-nums; }
 @container (max-width:805px) {
   .path-bar { padding:7px 10px; gap:5px; }
   .map-modes button { padding-inline:7px; gap:4px; }
-  .path-footer { gap:5px; }
+  .path-footer { gap:10px; }
+  .path-footer span:nth-child(2) { display:none; }
 }
 @container (max-width:690px) {
   .map-modes { width:100%; }
   .map-modes button { flex:1; justify-content:center; }
   .path-bar select { flex:1; min-width:90px; }
-  .path-footer span:nth-child(2) { display:none; }
+  .path-footer span:first-child { display:none; }
 }
 @container (max-width:390px) {
   .map-modes svg,.path-security svg { display:none; }
   .map-modes button { padding-inline:4px; }
   .path-footer i { width:14px; }
 }
+
+.path-hits { color:var(--ink-2); font-size:var(--fs-small); }

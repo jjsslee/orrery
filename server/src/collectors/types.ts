@@ -1,4 +1,4 @@
-import type { AlarmInfo, CleanupDiscovery, ResourceEdge, ResourceNode, RelationCoverage } from '@orrery/shared';
+import type { AlarmInfo, CleanupDiscovery, ResourceEdge, ResourceGraph, ResourceNode, RelationCoverage } from '@orrery/shared';
 import type { ClientFactory } from '../aws/clients.ts';
 
 export interface CollectorOutput {
@@ -12,6 +12,8 @@ export interface CollectorOutput {
 }
 
 export interface CollectorContext {
+  /** During a status-only pass, existing configuration supplies the tracked resources and connections. */
+  statusGraph?: ResourceGraph;
   region: string;
   account: string;
   clients: ClientFactory;

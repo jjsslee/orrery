@@ -239,11 +239,19 @@ export function securityRows(graph: ResourceGraph, onlyId?: string): SecurityRow
         }
         break;
       }
-      case 'iam-role':
-        add('IAM · KMS', p['신뢰 주체'] ? 'observed' : 'unknown', uiText('신뢰 주체'),
-          p['신뢰 주체'] ? uiText('역할의 신뢰 정책에서 허용 대상으로 지정한 주체입니다.') : uiText('이 역할의 신뢰 주체를 확인하지 못했습니다.'),
-          p['신뢰 주체'] ? [String(p['신뢰 주체'])] : undefined);
+      case 'iam-role': {
+        const principals = node.trustPrincipals;
+        const legacy = p['신뢰 주체'];
+        if (principals?.length) {
+          add('IAM · KMS', 'observed', uiText('신뢰 주체'), uiText('역할의 신뢰 정책에서 허용 대상으로 지정한 주체입니다.'), principals);
+        } else if (legacy) {
+          add('IAM · KMS', 'unknown', uiText('신뢰 주체'),
+            uiText('이전 신뢰 정책 요약에는 계정이나 주체가 생략될 수 있습니다. 전체 목록을 보려면 다시 수집하세요.'), [String(legacy)]);
+        } else {
+          add('IAM · KMS', 'unknown', uiText('신뢰 주체'), uiText('이 역할의 신뢰 주체를 확인하지 못했습니다.'));
+        }
         break;
+      }
       case 'kms-key':
         add('IAM · KMS', !p['상태'] || p['상태'] === 'unknown' ? 'unknown' : p['상태'] === 'Enabled' ? 'observed' : 'review',
           String(p['상태'] || '—'), keyReason(p['상태']),

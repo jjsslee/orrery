@@ -4,6 +4,7 @@
  * the web client renders it. Everything here is serialisable JSON.
  */
 export { createTranslator, detectLanguage, intlLocale, isLanguage, normalizeMessage, translate } from './i18n';
+export { GRAPH_METRIC_WINDOW, queriesForNode, lbDimension, type MetricSpec, type MetricQuery } from './metric-catalog';
 export type { Language } from './i18n';
 
 export type Category =
@@ -141,6 +142,8 @@ export interface ResourceNode {
   /** Free-form, display-oriented properties (already formatted strings/numbers) */
   props: Record<string, string | number | boolean | null>;
   tags?: Record<string, string>;
+  /** Unique IAM Allow principals. Legacy trust summaries can omit accounts or truncate the list. */
+  trustPrincipals?: string[];
   /** Missing means unavailable, distinct from a successfully retrieved empty rule list. */
   wafRules?: WafRule[];
   /** Only REST API stages, without stage variables or access log settings. */
@@ -162,6 +165,7 @@ export interface ResourceNode {
 
 export interface AlarmInfo {
   name: string;
+  region: string;
   state: 'ALARM' | 'OK' | 'INSUFFICIENT_DATA';
   namespace?: string;
   metric?: string;
@@ -221,6 +225,8 @@ export interface RelationChange {
 export interface ResourceEdge {
   evidence?: RelationEvidence[];
   observation?: RelationObservation;
+  /** Collector that resolved a free-text reference. Its absence may be a failed lookup. */
+  targetCollector?: string;
   /** Stable original configuration owner; labels/status never determine this ID. */
   configurationId?: string;
   id: string;
@@ -275,6 +281,26 @@ export interface CleanupSnapshot {
   observedAt: string;
   findings: CleanupFinding[];
   coverage: CleanupCoverage[];
+  /** At least one stopped instance changed state after this configuration snapshot. */
+  stoppedEc2Changed?: boolean;
+}
+
+/** Older cached graphs can retain a stopped finding and props after a live restart. */
+export function cleanupStateMatches(finding: CleanupFinding, node: ResourceNode): boolean {
+  if (finding.ruleId !== 'stopped-ec2') return true;
+  const label = node.alarms?.length ? node.baseStatusLabel : node.statusLabel;
+  return node.type === 'ec2-instance' && finding.fact.ruleId === 'stopped-ec2' && finding.fact.state === 'stopped'
+    && (node.props['상태'] === undefined || node.props['상태'] === 'stopped')
+    && (label === 'stopped' || (!label && node.status === 'inactive'));
+}
+
+/** Keep unrelated findings and require fresh configuration before analyzing a new stopped interval. */
+export function currentCleanup(snapshot: CleanupSnapshot, nodes: ReadonlyMap<string, ResourceNode>): CleanupSnapshot {
+  const findings = snapshot.findings.filter(f => {
+    const node = nodes.get(f.resourceId);
+    return f.ruleId !== 'stopped-ec2' || (node && cleanupStateMatches(f, node));
+  });
+  return findings.length === snapshot.findings.length ? snapshot : { ...snapshot, findings, stoppedEc2Changed: true };
 }
 
 /** All configuration collectors share these limits for one run. */
@@ -325,6 +351,8 @@ export interface ObservationState {
 
 export interface StatusBundle {
   scope?: MonitoringScope;
+  /** Updated evidence for the original topology snapshot when a live restart invalidates a finding. */
+  cleanup?: CleanupSnapshot;
   statusObservation?: ObservationState;
   alarmObservation?: ObservationState;
   collectedAt: string;
@@ -441,6 +469,10 @@ export interface AlarmRecord {
   expressions?: string[];
   childAlarmNames?: string[];
   resourceKeys: string[];
+  /** Verified parents of direct alarm targets. Never elevate their own status. */
+  relatedResourceKeys?: string[];
+  /** Exact ALB contexts matched for each Target Group. */
+  contextIdsByResource?: Record<string, string[]>;
   mapping: 'matched' | 'unresolved';
 }
 export interface MonitoringAlarmSnapshot {

@@ -10,7 +10,7 @@ import { EFSClient, DescribeAccessPointsCommand } from '@aws-sdk/client-efs';
 import type { ResourceEdge, ResourceNode, Status } from '@orrery/shared';
 import type { Collector, CollectorContext } from './types.ts';
 import { isLocalArn, arnName, arnPath, arnService, edge, iso, nid, statusFromState, fmtBytes, tagsToRecord } from './ids.ts';
-import { attempt, collect, errMsg, lambdaNameFromArn } from './util.ts';
+import { attempt, collect, lambdaNameFromArn } from './util.ts';
 
 /** Event source ARN → node id of the source we collect (undefined for kinesis/msk/...) */
 export function eventSourceNodeId(arn: string): string | undefined {
@@ -26,23 +26,20 @@ async function run(ctx: CollectorContext) {
   const edges: ResourceEdge[] = [];
 
   const [functions, mappings] = await Promise.all([
-    collect(paginateListFunctions({ client: lambda }, {}), (p) => p.Functions),
-    collect(paginateListEventSourceMappings({ client: lambda }, {}), (p) => p.EventSourceMappings).catch((err) => {
-      ctx.log(`[lambda] ListEventSourceMappings 실패: ${errMsg(err)}`);
-      return [];
-    }),
+    attempt(ctx, 'lambda ListFunctions', () => collect(paginateListFunctions({ client: lambda }, {}), (p) => p.Functions)),
+    attempt(ctx, 'lambda ListEventSourceMappings', () => collect(paginateListEventSourceMappings({ client: lambda }, {}), (p) => p.EventSourceMappings)),
   ]);
 
   const tagsByArn = new Map<string, Record<string, string> | undefined>();
   await Promise.all(
-    functions.map(async (f) => {
+    (functions ?? []).map(async (f) => {
       if (!f.FunctionArn) return;
       const res = await attempt(ctx, `lambda tags ${f.FunctionName}`, () => lambda.send(new ListTagsCommand({ Resource: f.FunctionArn })));
       tagsByArn.set(f.FunctionArn, tagsToRecord(res?.Tags));
     }),
   );
 
-  for (const f of functions) {
+  for (const f of functions ?? []) {
     if (!f.FunctionName) continue;
     const name = f.FunctionName;
     const vpcId = f.VpcConfig?.VpcId || undefined;
@@ -112,7 +109,7 @@ async function run(ctx: CollectorContext) {
     }
   }
 
-  for (const m of mappings) {
+  for (const m of mappings ?? []) {
     if (!m.EventSourceArn || !m.FunctionArn || !isLocalArn(m.EventSourceArn, ctx) || !isLocalArn(m.FunctionArn, ctx)) continue;
     const source = eventSourceNodeId(m.EventSourceArn);
     const fn = lambdaNameFromArn(m.FunctionArn);

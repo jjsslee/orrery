@@ -90,6 +90,15 @@ test('security helpers', () => {
   assert.equal(trustSummary('not json'), null);
 });
 
+test('trust principals preserve distinct accounts and full role paths even past 100 characters', () => {
+  const principals = ['111111111111', '222222222222'].map(id => `arn:aws:iam::${id}:role/example/department/readonly`);
+  const doc = encodeURIComponent(JSON.stringify({ Statement: [
+    { Effect: 'Allow', Principal: { AWS: [...principals, principals[0]] } },
+    { Effect: 'Deny', Principal: { AWS: 'arn:aws:iam::333333333333:role/blocked' } },
+  ] }));
+  assert.equal(trustSummary(doc), principals.join(', '));
+});
+
 test('misc', () => {
   assert.equal(regionFromLocation(''), 'us-east-1');
   assert.equal(regionFromLocation('EU'), 'eu-west-1');

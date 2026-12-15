@@ -11,12 +11,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STSClient, GetCallerIdentityCommand } from '@aws-sdk/client-sts';
 import { EC2Client, DescribeRegionsCommand } from '@aws-sdk/client-ec2';
-import type { CollectEvent, MetricsBundle, ResourceGraph, StatusBundle } from '@orrery/shared';
+import type { CollectEvent, MetricsBundle, ResourceGraph } from '@orrery/shared';
 import { SessionRegistry, scopeKey } from './aws/sessions.ts';
 import { ClientFactory } from './aws/clients.ts';
 import { defaultRegionFor, describeSource, listProfiles, resolveCredentials, sourceFromQuery } from './aws/credentials.ts';
 import { collectorLabels, runCollectors } from './collectors/index.ts';
-import { mergeStatus, preserveAlarmSnapshot } from './graph/status.ts';
+import { mergeStatus, preserveAlarmSnapshot, preserveEc2Checks, STATUS_COLLECTORS, statusFromCollection } from './graph/status.ts';
 import { AlarmRepository, graphAlarmInfos } from './monitoring/alarms.ts';
 import { registerMonitoringRoutes } from './monitoring/routes.ts';
 import { assembleGraph } from './graph/assemble.ts';
@@ -48,7 +48,7 @@ function describeCredentialError(err: unknown, source: string): string {
     return `프로필 '${profile}'의 액세스 키가 유효하지 않습니다 (${name || 'InvalidClientTokenId'}). 상단에서 다른 프로필을 고르거나 'aws configure --profile ${profile}'로 키를 갱신하세요.`;
   }
   if (/ExpiredToken|TokenRefreshRequired|expired/i.test(name + message)) {
-    return `프로필 '${profile}'의 임시 자격증명이 만료되었습니다. 'aws sso login --profile ${profile}' 또는 자격증명 갱신 후 다시 시도하세요.`;
+    return `프로필 '${profile}'의 임시 자격증명이 만료되었습니다. 자격증명을 갱신한 뒤 다시 연결하세요.`;
   }
   if (/CredentialsProviderError|Could not load credentials|ProfileNotFound|Profile .* not found/i.test(name + message)) {
     return `프로필 '${profile}'의 자격증명을 찾을 수 없습니다. ~/.aws/credentials 또는 ~/.aws/config 설정을 확인하세요. (${message})`;
@@ -148,6 +148,7 @@ async function collectGraphOnce(s: Session, onEvent?: (e: CollectEvent) => void)
   const alarmReport = reports.find((r) => r.collector === 'alarms');
   graph.alarmObservation = alarm.observation;
   graph.collectionBudget = budget;
+  preserveEc2Checks(graph, previous);
   if (!alarmReport?.ok) preserveAlarmSnapshot(graph, previous);
   if (!await cache.set(graphKey(s), graph)) graph.historyPersistenceError = '디스크에 저장하지 못했습니다. 이번 실행의 메모리에서만 유지합니다.';
   return graph;
@@ -226,9 +227,6 @@ app.get<{ Querystring: Record<string, string> }>('/api/graph/stream', async (req
   }
 });
 
-/** Collectors that carry runtime state; the live status pass re-runs only these (all free API calls). */
-const STATUS_COLLECTORS = ['ec2', 'elb', 'rds', 'ecs', 'network', 'elasticache'];
-
 /**
  * Status-only refresh: re-reads instance state, target health, ECS task counts,
  * RDS status and alarms, merges them into the cached graph and returns the
@@ -237,9 +235,15 @@ const STATUS_COLLECTORS = ['ec2', 'elb', 'rds', 'ecs', 'network', 'elasticache']
 app.get<{ Querystring: Record<string, string> }>('/api/status', async (req) => {
   const s = await session(req.query);
   const started = Date.now();
-  const graph = (await cache.get<ResourceGraph>(graphKey(s), GRAPH_TTL)) ?? (await collectGraph(s));
-  const { outputs, reports, budget } = await runCollectors(
-    { region: s.region, account: s.account, clients: s.clients, log: (m) => app.log.warn(m) },
+  const key = graphKey(s);
+  const graph = await cache.get<ResourceGraph>(key, GRAPH_TTL);
+  if (!graph || collecting.has(key)) {
+    const bundle = statusFromCollection(await collectGraph(s));
+    bundle.durationMs = Date.now() - started;
+    return bundle;
+  }
+  const { outputs, reports } = await runCollectors(
+    { region: s.region, account: s.account, clients: s.clients, statusGraph: graph, log: (m) => app.log.warn(m) },
     undefined,
     STATUS_COLLECTORS,
   );
@@ -249,7 +253,7 @@ app.get<{ Querystring: Record<string, string> }>('/api/status', async (req) => {
   const bundle = mergeStatus(graph, outputs, reports);
   graph.alarmObservation = { ...alarm.observation, succeededAt: alarm.observation.succeededAt ?? graph.alarmObservation?.succeededAt };
   bundle.alarmObservation = graph.alarmObservation;
-  await cache.update(graphKey(s), graph, graph);
+  await cache.update(key, graph, graph);
   bundle.durationMs = Date.now() - started;
   return bundle;
 });
@@ -257,12 +261,14 @@ app.get<{ Querystring: Record<string, string> }>('/api/status', async (req) => {
 app.get<{ Querystring: Record<string, string> }>('/api/metrics', async (req) => {
   const s = await session(req.query);
   const key = scopeKey('metrics-v3', s.source, s.account, s.region);
-  if (req.query.refresh !== '1') {
+  const revision = req.query.collectedAt;
+  if (!revision && req.query.refresh !== '1') {
     const cached = await cache.get<MetricsBundle>(key, METRICS_TTL);
     if (cached) return cached;
   }
-  const graph = (await cache.get<ResourceGraph>(graphKey(s), GRAPH_TTL)) ?? (await collectGraph(s));
-  const bundle = await metricsForGraph(graph, s.clients);
+  const snapshot = await cache.get<ResourceGraph>(graphKey(s), revision ? Infinity : GRAPH_TTL);
+  const graph = !revision && !snapshot ? await collectGraph(s) : snapshot;
+  const bundle = await metricsForGraph(graph, s.clients, revision);
   await cache.set(key, bundle, false);
   return bundle;
 });

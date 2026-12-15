@@ -13,7 +13,7 @@ const resource = (key: string, name: string) => ({ key, nodeId: key, name, nativ
 function render(patch = {}) {
   const app = useStore.getInitialState(), monitoring = useMonitoring.getInitialState();
   const previousApp = { ...app }, previousMonitoring = { ...monitoring };
-  Object.assign(app, { setup: 'done', profile: 'fixture', region: scope.region, loading: { active: false, reports: {}, order: [] } });
+  Object.assign(app, { setup: 'done', identity: { ...scope, arn: 'fixture' }, profile: 'fixture', region: scope.region, loading: { active: false, reports: {}, order: [] } });
   Object.assign(monitoring, { resources: { scope, resources: [resource('one', 'fixture-worker')], types: ['lambda'], complete: true, observation: observed }, resourceLoading: false, resourceError: undefined, selectedResources: [], groups: [], alarms: { scope, alarms: [], complete: true, observation: observed }, ...patch });
   try { return renderToStaticMarkup(createElement(Monitoring)); }
   finally { Object.assign(app, previousApp); Object.assign(monitoring, previousMonitoring); }
@@ -41,6 +41,45 @@ test('selection renders resource-specific charts and alarms in the workspace wit
   assert.match(html, /유료|비용/);
   assert.match(html, /fixture-worker 빼기/);
   assert.doesNotMatch(html, /자원 찾기에서 최대 4개를 선택|선택 지표 조회/);
+});
+
+test('a target group card scopes alarms to its selected ALB and its parent labels indirect alarms separately', () => {
+  const target = { ...resource('tg', 'target'), type: 'target-group', metricContexts: [{ id: 'alb-b', label: 'B' }] };
+  const alb = { ...resource('alb-b', 'B'), type: 'load-balancer' };
+  const alarms = ['alb-a', 'alb-b'].map(id => ({ name: 'health-' + id, state: 'ALARM', type: 'metric', region: scope.region, metrics: [], mapping: 'matched', resourceKeys: ['tg'], contextIdsByResource: { tg: [id] }, relatedResourceKeys: [id] }));
+  const patch = { resources: { scope, resources: [target, alb], types: [], complete: true, observation: observed }, alarms: { scope, observation: observed, complete: true, alarms }, metricContexts: { tg: 'alb-b' } };
+  const child = render({ ...patch, selectedResources: ['tg'] });
+  assert.match(child, /health-alb-b/);
+  assert.doesNotMatch(child, /health-alb-a/);
+  const parent = render({ ...patch, selectedResources: ['alb-b'] });
+  assert.match(parent, /직접 연결된 경보/);
+  assert.match(parent, /하위 자원 경보/);
+  assert.match(parent, /health-alb-b/);
+  assert.doesNotMatch(parent, /health-alb-a|has-alarm/);
+});
+
+test('the compact workspace has panel controls and a chart shortcut, while incomplete alarm mapping stays explicit', () => {
+  const html = render({ selectedResources: ['one'], resourceLoading: true, resourceCoverage: { lambda: { complete: false, attemptedAt: observed.attemptedAt } } });
+  assert.match(html, /aria-controls="mw-find"/);
+  assert.match(html, /aria-controls="mw-related"/);
+  assert.match(html, /선택한 자원 차트로 이동/);
+  assert.match(html, /class="mw-jump-name"[^>]*>fixture-worker/);
+  assert.match(html, /미확인 유형 1개/);
+  assert.match(html, /자원과 경보를 연결하고 있습니다/);
+  assert.doesNotMatch(html, /이 자원에 매핑된 경보가 없습니다/);
+});
+
+test('a failed alarm lookup never presents a confirmed zero for unverified results', () => {
+  for (const patch of [
+    { resourceCoverage: { lambda: { complete: false, attemptedAt: observed.attemptedAt } } },
+    { alarmError: 'fixture denied' },
+    { alarms: { scope, alarms: [], complete: false, observation: observed } },
+  ]) {
+    const html = render({ selectedResources: ['one'], ...patch });
+    assert.match(html, /관련 경보 <span class="mw-count tnum">—<\/span>/);
+    assert.match(html, /경보 조회 범위가 부족하여 상태를 확인할 수 없습니다/);
+    assert.doesNotMatch(html, /이 자원에 매핑된 경보가 없습니다/);
+  }
 });
 
 test('related candidates retain exact tag evidence, connection direction and provenance limits', () => {
@@ -145,4 +184,11 @@ test('English metric cards translate errors, queue age and aggregation without c
   const korean=render({selectedResources:['one'],referenceResource:'one',metrics});
   assert.match(korean,/<h4>오류 수<\/h4>/);assert.match(korean,/<h4>최장 대기 시간<\/h4>/);assert.match(korean,/3분 집계/);
  }finally{setLanguage('ko')}
+});
+
+test('a matching alarm snapshot cannot hide resources from a different account', () => {
+  const html = render({
+    resources: { scope: { ...scope, account: '111111111111' }, resources: [resource('foreign', 'foreign-worker')], types: ['lambda'], complete: true, observation: observed },
+  });
+  assert.doesNotMatch(html, /foreign-worker|mw-workspace/);
 });

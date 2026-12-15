@@ -16,7 +16,7 @@ import {
 } from '@aws-sdk/client-ec2';
 import type { ResourceEdge, ResourceNode } from '@orrery/shared';
 import type { Collector, CollectorContext } from './types.ts';
-import { attempt } from './util.ts';
+import { attempt, collect } from './util.ts';
 import { edge, nameFromTags, nid, statusFromState, tagsToRecord } from './ids.ts';
 
 interface SubnetRouting {
@@ -25,9 +25,10 @@ interface SubnetRouting {
   routes: Array<{ target: string; destination: string; state?: string }>;
 }
 
-function classifyRoutes(subnetId: string, vpcId: string, tables: RouteTable[]): SubnetRouting {
+function classifyRoutes(subnetId: string, vpcId: string, tables: RouteTable[], complete: boolean): SubnetRouting {
   const explicit = tables.find((t) => t.Associations?.some((a) => a.SubnetId === subnetId));
-  const main = tables.find((t) => t.VpcId === vpcId && t.Associations?.some((a) => a.Main));
+  // A missing page might contain the subnet's explicit association.
+  const main = complete ? tables.find((t) => t.VpcId === vpcId && t.Associations?.some((a) => a.Main)) : undefined;
   const table = explicit ?? main;
   const routes = table?.Routes ?? [];
   return {
@@ -44,11 +45,16 @@ async function run(ctx: CollectorContext) {
   const ec2 = ctx.clients.get(EC2Client);
   const nodes: ResourceNode[] = [];
   const edges: ResourceEdge[] = [];
+  let routesComplete = false;
 
   const [vpcs, subnets, routeTables, igws, nats, endpoints] = await Promise.all([
     attempt(ctx, 'network paginateDescribeVpcs', () => collect(paginateDescribeVpcs({ client: ec2 }, {}), (p) => p.Vpcs)).then(v => v ?? []),
     attempt(ctx, 'network paginateDescribeSubnets', () => collect(paginateDescribeSubnets({ client: ec2 }, {}), (p) => p.Subnets)).then(v => v ?? []),
-    attempt(ctx, 'network paginateDescribeRouteTables', () => collect(paginateDescribeRouteTables({ client: ec2 }, {}), (p) => p.RouteTables)).then(v => v ?? []),
+    attempt(ctx, 'network paginateDescribeRouteTables', async () => {
+      const tables = await collect(paginateDescribeRouteTables({ client: ec2 }, {}), (p) => p.RouteTables);
+      routesComplete = true;
+      return tables;
+    }).then(v => v ?? []),
     attempt(ctx, 'network paginateDescribeInternetGateways', () => collect(paginateDescribeInternetGateways({ client: ec2 }, {}), (p) => p.InternetGateways)).then(v => v ?? []),
     attempt(ctx, 'network paginateDescribeNatGateways', () => collect(paginateDescribeNatGateways({ client: ec2 }, {}), (p) => p.NatGateways)).then(v => v ?? []),
     attempt(ctx, 'network paginateDescribeVpcEndpoints', () => collect(paginateDescribeVpcEndpoints({ client: ec2 }, {}), (p) => p.VpcEndpoints)).then(v => v ?? []),
@@ -79,7 +85,7 @@ async function run(ctx: CollectorContext) {
   for (const s of subnets) {
     if (!s.SubnetId || !s.VpcId) continue;
     const tags = tagsToRecord(s.Tags);
-    const routing = classifyRoutes(s.SubnetId, s.VpcId, routeTables);
+    const routing = classifyRoutes(s.SubnetId, s.VpcId, routeTables, routesComplete);
     nodes.push({
       id: nid('subnet', s.SubnetId),
       type: 'subnet',
@@ -184,12 +190,6 @@ async function run(ctx: CollectorContext) {
   }
 
   return { nodes, edges };
-}
-
-async function collect<P, T>(pages: AsyncIterable<P>, pick: (page: P) => T[] | undefined): Promise<T[]> {
-  const out: T[] = [];
-  for await (const page of pages) out.push(...(pick(page) ?? []));
-  return out;
 }
 
 export const networkCollector: Collector = { name: 'network', label: 'VPC·서브넷·게이트웨이', run };

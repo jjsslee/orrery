@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runCollectors } from './index.ts';
+import { assembleGraph } from '../graph/assemble.ts';
+import { reconcileGraph } from '../monitoring/observations.ts';
 const meta = { account: '000000000000', region: 'ap-northeast-2' };
 async function run(only: string, responses: Record<string, any>) {
   const clients = new Map();
@@ -26,6 +28,14 @@ test('routes retain exact destination and blackhole state', async () => {
 test('security groups belong to their VPC', async () => {
   const r = await run('security', { DescribeSecurityGroupsCommand: { SecurityGroups: [{ GroupId: 'sg-one', VpcId: 'vpc-one' }] } });
   assert.equal(r.outputs[0].nodes[0].parentId, 'vpc:vpc-one');
+});
+test('IAM collector returns distinct principals without retaining trust policy conditions', async () => {
+  const principals = ['arn:aws:iam::111111111111:role/path/reader', 'arn:aws:iam::222222222222:role/path/reader', 'arn:aws:iam::333333333333:root'];
+  const policy = { Statement: [{ Effect: 'Allow', Principal: { AWS: [...principals, principals[0]] }, Condition: { StringEquals: { 'sts:ExternalId': 'dummy-sensitive' } } }] };
+  const result = await run('security', { ListRolesCommand: { Roles: [{ RoleName: 'sample', AssumeRolePolicyDocument: encodeURIComponent(JSON.stringify(policy)) }] } });
+  const role = result.outputs[0].nodes.find(n => n.type === 'iam-role')!;
+  assert.deepEqual(role.trustPrincipals, principals);
+  assert.ok(!JSON.stringify(role).includes('dummy-sensitive'));
 });
 test('EFS unavailable mount detail is a partial collection', async () => {
   const r = await run('efs', { DescribeFileSystemsCommand: { FileSystems: [{ FileSystemId: 'fs-one' }] }, DescribeMountTargetsCommand: new Error('AccessDenied fixture') });
@@ -78,6 +88,61 @@ test('CloudFront paths and private Route53 VPCs retain typed relationships', asy
   assert.equal(zone.relations?.[0].ref, 'vpc:vpc-one');
   assert.match(zone.relations?.[1].ref ?? '', /us-west-2/);
 });
+test('changing a CloudFront origin domain is observed even with a stable origin ID', async () => {
+  async function snapshot(domain: string, day: number, resolve = false) {
+    const { outputs, reports } = await run('edge', {
+      ListDistributionsCommand: { DistributionList: { Items: [{
+        Id: 'cdn', Origins: { Items: [{ Id: 'api', DomainName: domain }] }, DefaultCacheBehavior: { TargetOriginId: 'api' },
+      }] } },
+    });
+    if (resolve) outputs.push({ nodes: [{
+      id: 'load-balancer:demo', type: 'load-balancer', name: 'demo', nativeId: 'demo', category: 'network',
+      region: meta.region, status: 'healthy', props: { DNS: domain },
+    }], edges: [] });
+    const graph = assembleGraph(outputs, reports, { ...meta, source: 'test' });
+    return { ...graph, collectedAt: `2026-01-0${day}T00:00:00Z` };
+  }
+  const first = reconcileGraph(await snapshot('old.example.test', 1));
+  const resolved = reconcileGraph(await snapshot('old.example.test', 2, true), first);
+  assert.notEqual(first.edges[0].target, resolved.edges[0].target);
+  assert.deepEqual(resolved.relationshipChanges, []);
+  const changed = reconcileGraph(await snapshot('new.example.test', 3, true), resolved);
+  assert.equal(changed.edges[0].id, resolved.edges[0].id);
+  assert.deepEqual(changed.relationshipChanges?.map(c => c.kind), ['changed']);
+  const legacy = structuredClone(resolved);
+  delete legacy.edges[0].props!.originDomain;
+  assert.deepEqual(reconcileGraph(await snapshot('old.example.test', 3, true), legacy).relationshipChanges, []);
+});
+
+test('Lambda references survive a failed S3 inventory without fake removal and reappearance', async () => {
+  async function snapshot(day: number, bucket: 'present' | 'failed' | 'absent', referenced = true) {
+    const lambda = await run('lambda', { ListFunctionsCommand: { Functions: [
+      { FunctionName: 'fn', Environment: { Variables: { BUCKET: referenced ? 'arn:aws:s3:::demo-bucket' : '', OTHER: 'dummy-sensitive' } } },
+    ] } });
+    const s3 = await run('s3', { ListBucketsCommand: bucket === 'failed' ? new Error('denied') : {
+      Buckets: bucket === 'present' ? [{ Name: 'demo-bucket', BucketRegion: meta.region }] : [],
+    } });
+    const graph = assembleGraph([...lambda.outputs, ...s3.outputs], [...lambda.reports, ...s3.reports], { ...meta, source: 'test' });
+    return { ...graph, collectedAt: `2026-01-0${day}T00:00:00Z` };
+  }
+  const first = reconcileGraph(await snapshot(1, 'present'));
+  assert.equal(first.edges[0].target, 's3-bucket:demo-bucket');
+  const failure = reconcileGraph(await snapshot(2, 'failed'), first);
+  assert.equal(failure.edges.length, 0);
+  assert.equal(failure.relationshipHistory?.[0].observation?.state, 'unverified');
+  assert.equal(failure.relationshipHistory?.[0].observation?.lastConfirmedAt, first.collectedAt);
+  assert.ok(!JSON.stringify(failure).includes('dummy-sensitive'));
+  const recovered = reconcileGraph(await snapshot(3, 'present'), failure);
+  assert.deepEqual(recovered.relationshipChanges, []);
+  assert.deepEqual(reconcileGraph(await snapshot(4, 'present', false), recovered).relationshipChanges?.map(c => c.kind), ['removed']);
+  const absent = await snapshot(4, 'absent');
+  absent.reports.push({ collector: 'efs', ok: false, durationMs: 0, nodes: 0, edges: 0 });
+  assert.deepEqual(reconcileGraph(absent, recovered).relationshipChanges?.map(c => c.kind), ['removed']);
+  const legacy = structuredClone(first);
+  delete legacy.edges[0].targetCollector;
+  assert.deepEqual(reconcileGraph(await snapshot(2, 'failed'), legacy).relationshipChanges, []);
+});
+
 test('Lambda resolves EFS access point and ECR image without retaining code download URL', async () => {
   const r = await run('lambda', {
     ListFunctionsCommand: { Functions: [{ FunctionName: 'fn', PackageType: 'Image', FileSystemConfigs: [{ Arn: 'arn:aws:elasticfilesystem:ap-northeast-2:000000000000:access-point/fsap-one', LocalMountPath: '/mnt/data' }] }] },

@@ -74,3 +74,11 @@ test('historical relationships do not retain attached disk details after the ins
  assert.equal(historical[0].id, 'a');
  assert.equal(historical[0].unencryptedVolumes, undefined);
 });
+test('historical roles do not retain trust principals', () => {
+ const first = graph('2026-10-28T01:00:00Z','complete',true);
+ first.nodes[0].type = 'iam-role';
+ first.nodes[0].trustPrincipals = ['demo.amazonaws.com'];
+ const next = graph('2026-10-28T01:10:00Z','complete',false);
+ next.nodes.shift();
+ assert.equal(reconcileGraph(next,reconcileGraph(first)).historicalNodes![0].trustPrincipals, undefined);
+});

@@ -1,4 +1,4 @@
-import type { CleanupHistory, CleanupRule, CleanupSnapshot, ResourceGraph, ResourceNode } from '@orrery/shared';
+import { currentCleanup, type CleanupHistory, type CleanupRule, type CleanupSnapshot, type ResourceGraph, type ResourceNode } from '@orrery/shared';
 export const CLEANUP_RULES: Record<CleanupRule,{label:string;condition:string;limitation:string}> = {
  'detached-ebs':{label:'미연결 EBS',condition:'available · 연결된 인스턴스 0개',limitation:'데이터 보존 필요성·백업 용도는 미확인입니다. 분리 API 기록은 실제 분리 완료 시각과 다를 수 있습니다.'},
  'empty-target-group':{label:'빈 Target Group',condition:'등록된 대상 0개',limitation:'등록 해제 기록으로 전체 대상이 0개가 된 시점을 알 수 없습니다. 연결된 서비스·배포 대기 여부를 확인하세요.'},
@@ -6,7 +6,10 @@ export const CLEANUP_RULES: Record<CleanupRule,{label:string;condition:string;li
  'disabled-cloudfront':{label:'비활성 CloudFront',condition:'Enabled=false · 글로벌',limitation:'예비 배포일 수 있습니다. 비활성 설정 요청 시각과 edge 반영 완료 시각은 다를 수 있습니다.'},
 };
 export const cleanupScopeKey=(scope:CleanupSnapshot['scope'])=>JSON.stringify([scope.source,scope.account,scope.region]);
-export function validCleanup(graph:ResourceGraph){return graph.cleanup?.schemaVersion===1&&cleanupScopeKey(graph.cleanup.scope)===cleanupScopeKey(graph)?graph.cleanup:undefined}
+export function validCleanup(graph: ResourceGraph, nodes?: ReadonlyMap<string, ResourceNode>) {
+  if (graph.cleanup?.schemaVersion !== 1 || cleanupScopeKey(graph.cleanup.scope) !== cleanupScopeKey(graph)) return;
+  return nodes ? currentCleanup(graph.cleanup, nodes) : graph.cleanup;
+}
 export function historyMatches(graph:ResourceGraph,findingId:string,result:CleanupHistory){return result.findingId===findingId&&result.graphCollectedAt===graph.collectedAt&&cleanupScopeKey(result.scope)===cleanupScopeKey(graph)}
 export function durationLabel(history?:CleanupHistory):string{
  if(!history)return '이력 분석 전';

@@ -57,8 +57,8 @@ test('alarms attach to nodes by dimension and lift status to critical', () => {
   ];
   const graph = assembleGraph(
     [{ nodes, edges: [], alarms: [
-      { name: 'cpu-high', state: 'ALARM', dimensions: { InstanceId: 'i-1' } },
-      { name: 'lb-5xx', state: 'OK', dimensions: { LoadBalancer: 'app/web/abc' } },
+      { name: 'cpu-high', region: 'ap-northeast-2', namespace: 'AWS/EC2', state: 'ALARM', dimensions: { InstanceId: 'i-1' } },
+      { name: 'lb-5xx', region: 'ap-northeast-2', namespace: 'AWS/ApplicationELB', state: 'OK', dimensions: { LoadBalancer: 'app/web/abc' } },
     ] }],
     [], { account: 'a', region: 'r', source: 's' },
   );

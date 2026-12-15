@@ -77,7 +77,8 @@ export function PathMap({space,modes,openPolicy}:{space:boolean;modes:ReactNode;
   const index = useMemo(()=>pathIndex({graph,selectedId:selected,overlays,categories,hiddenTypes,query,statusFilter,tagFilters,tagNeighbors,expanded:new Set()}),
     [graph,selected,overlays,categories,hiddenTypes,query,statusFilter,tagFilters,tagNeighbors]);
   const pins = useMemo(()=>securityPins(graph),[graph,language]);
-  const { choices, next, byId } = index;
+  const { choices, next, byId, matched } = index;
+  const searching = !!(query.trim() || tagFilters.length || statusFilter);
   const first = choices[0];
   const start = choices.some(n=>n.id===root) ? root : first?.id ?? '';
   const branches = next.get(start) ?? [];
@@ -140,8 +141,9 @@ export function PathMap({space,modes,openPolicy}:{space:boolean;modes:ReactNode;
   return <>
     <div className="path-bar">
       {modes}
+      {searching && <span role="status" className="path-hits">{uiText`직접 일치 ${matched.size}개 · 관련 자원 ${choices.length-matched.size}개`}</span>}
       {tree && <><select aria-label={uiText('시작 자원')} value={start} onChange={e=>choose(e.target.value)}>
-        {choices.map(n=><option key={n.id} value={n.id}>{name(n)}</option>)}
+        {choices.map(n=><option key={n.id} value={n.id}>{searching && !matched.has(n.id) ? uiText('관련 자원') + ' · ' : ''}{name(n)}</option>)}
       </select>
       {branches.length>1 && <select aria-label={uiText('경로 선택')} value={filter} onChange={e=>{select(undefined);setBranch(e.target.value);}}>
         <option value="">{uiText('전체 경로')} · {branches.length}</option>
@@ -150,6 +152,8 @@ export function PathMap({space,modes,openPolicy}:{space:boolean;modes:ReactNode;
       <button type="button" className="btn path-security" aria-pressed={security} onClick={()=>setSecurity(!security)}><Shield size={14}/>{uiText('보안 표시')}</button></>}
     </div>
     {tree ? <PathViewport key={JSON.stringify([start,filter])} width={width} height={height}
+        start={{x:cx(tree.points[0]),y:cy(tree.points[0])}} space={space}
+        branches={tree.points[0].children.map(p=>({ x:cx(p), y:cy(p) }))}
         focus={focus && {x:cx(focus), y:cy(focus)}} locateSeq={locate?.seq}
         footer={<>
           <span><i/>{uiText('구성 경로')}<i className="dotted"/>{uiText('설정 참조')}</span>

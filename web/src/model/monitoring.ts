@@ -41,17 +41,22 @@ interface MonitoringState {
   selectedAlarm?: AlarmRecord;
   range: TimeRange; customStart: string; customEnd: string;
   activate(profile: string, region: string): void; deactivate(): void;
-  loadAlarms(refresh?: boolean): Promise<void>; loadResources(type: MonitoringResourceType, refresh?: boolean): Promise<void>;
+  loadAlarms(refresh?: boolean): Promise<void>; loadResources(type: MonitoringResourceType, refresh?: boolean, inBatch?: boolean): Promise<void>;
   selectAlarm(alarm?: AlarmRecord): void; loadHistory(nextToken?: string): Promise<void>;
   setCustomTime(field: 'customStart' | 'customEnd', value: string): void;
-  setRange(range: TimeRange): void;
+  setRange(range: TimeRange, dates?: { customStart: string; customEnd: string }): void;
 }
 let generation = 0;
+let alarmRefresh: { signal: AbortSignal; response: Promise<MonitoringAlarmSnapshot> } | undefined;
 let relatedTimer: ReturnType<typeof setTimeout> | undefined;
 let historyTimer: ReturnType<typeof setTimeout> | undefined;
 function clearHistoryTimer() { if (historyTimer) clearTimeout(historyTimer); historyTimer = undefined; }
 const controllers = new Map<string, AbortController>();
-const sameScope = (a: MonitoringScope, b: MonitoringScope) => a.source === b.source && a.account === b.account && a.region === b.region;
+export const sameScope = (a: MonitoringScope, b: MonitoringScope) => a.source === b.source && a.account === b.account && a.region === b.region;
+export function monitoringScopeChanged(m: MonitoringState, scope: MonitoringScope) {
+  return Boolean(m.scopeNotice) || [m.alarms, m.resources, m.metrics, m.related, m.history]
+    .some(snapshot => snapshot && (!snapshot.scope || !sameScope(snapshot.scope, scope)));
+}
 function cancel() { clearHistoryTimer(); if (relatedTimer) clearTimeout(relatedTimer); relatedTimer = undefined; generation++; for (const c of controllers.values()) c.abort(); controllers.clear(); }
 function request(key: string) { controllers.get(key)?.abort(); const c = new AbortController(); controllers.set(key, c); const g = generation; return { signal: c.signal, current: () => g === generation && controllers.get(key) === c && !c.signal.aborted }; }
 export const useMonitoring = create<MonitoringState>((set, get) => ({
@@ -79,9 +84,17 @@ export const useMonitoring = create<MonitoringState>((set, get) => ({
   pauseRequests(includeRelated = true) { for (const key of (includeRelated ? ['metrics', 'alarms', 'related'] : ['metrics', 'alarms'])) controllers.get(key)?.abort(); if (includeRelated) { controllers.get('history')?.abort(); clearHistoryTimer(); } if (includeRelated && relatedTimer) clearTimeout(relatedTimer); if (includeRelated) relatedTimer = undefined; set({ metricsLoading: false, alarmLoading: false, ...(includeRelated ? { relatedLoading: false, historyLoading: false } : {}) }); },
   deactivate() { cancel(); set({ workspaceActive: false, relatedLoading: false, alarmLoading: false, resourceLoading: false, historyLoading: false, metricsLoading: false }); },
   async loadAlarms(refresh = false) {
+    // A cache-backed remap must not cancel an explicit refresh and replace it with older alarms.
+    if (!refresh && alarmRefresh && !alarmRefresh.signal.aborted) {
+      const pending = alarmRefresh;
+      await pending.response.catch(() => undefined);
+      if (pending.signal.aborted || get().resourceLoading) return;
+    }
     const { profile, region } = get(); if (!region) return; const r = request('alarms'); set({ alarmLoading: true, alarmError: undefined });
     try {
-      const alarms = await api.monitoringAlarms(profile, region, refresh, r.signal);
+      const response = api.monitoringAlarms(profile, region, refresh, r.signal);
+      if (refresh) alarmRefresh = { signal: r.signal, response };
+      const alarms = await response;
       if (r.current()) {
         const previous = get().alarms?.scope ?? get().resources?.scope;
         const changedAccount = previous && !sameScope(previous, alarms.scope);
@@ -91,9 +104,13 @@ export const useMonitoring = create<MonitoringState>((set, get) => ({
       }
     }
     catch (e) { if (r.current()) { const error = classifyMonitoringError(e); set({ alarmError: error.message, ...(error.disposition === 'stop' ? { autoRefresh: 0 } : {}) }); } }
-    finally { if (r.current()) set({ alarmLoading: false }); }
+    finally {
+      if (alarmRefresh?.signal === r.signal) alarmRefresh = undefined;
+      if (r.current()) set({ alarmLoading: false });
+    }
   },
-  async loadResources(type, refresh = false) {
+  async loadResources(type, refresh = false, inBatch = false) {
+    if (!inBatch) controllers.get('resource-batch')?.abort();
     const { profile, region } = get(); if (!region) return; const r = request('resources'); set({ resourceLoading: true, resourceError: undefined });
     try {
       const resources = await api.monitoringResources(profile, region, type, r.signal, refresh);
@@ -118,18 +135,23 @@ export const useMonitoring = create<MonitoringState>((set, get) => ({
         }
         const reference = get().referenceResource;
         if (reference && get().related) { const index = get().resources?.resources ?? []; set({ related: { ...get().related!, sameTags: mergeRelatedCandidates(get().related!.sameTags, sameTagCandidates(index.find((item) => item.key === reference), index)) } }); }
-        void get().loadAlarms();
+        if (!inBatch && !changedAccount) void get().loadAlarms();
       }
     }
     catch (e) { if (r.current()) set({ ...(get().pendingResource?.type === type ? { pendingResource: undefined, metricsError: '선택한 자원의 목록을 조회하지 못했습니다. 자원 목록에서 다시 시도하세요.' } : {}), resourceError: (e as Error).message, resourceCoverage: { ...get().resourceCoverage, [type]: { attemptedAt: new Date().toISOString(), complete: false, error: (e as Error).message } }, ...(get().resources ? { resources: { ...get().resources!, complete: false } } : {}) }); }
-    finally { if (r.current()) set({ resourceLoading: false }); }
+    finally { if (!inBatch && r.current()) set({ resourceLoading: false }); }
   },
   async loadResourceTypes(types, refresh = false) {
+    if (!types.length || !get().region) return;
     const batch = request('resource-batch');
     for (const type of [...new Set(types)]) {
       if (!batch.current()) return;
-      await get().loadResources(type, refresh);
+      await get().loadResources(type, refresh, true);
     }
+    if (!batch.current()) return;
+    // The alarm API remaps every known resource, including types discovered during this batch.
+    set({ resourceLoading: false });
+    if (batch.current()) await get().loadAlarms();
   },
   relatedDepth: 1, relatedGroup: 'execution',
   setRelatedOptions(depth, group) {
@@ -160,7 +182,7 @@ export const useMonitoring = create<MonitoringState>((set, get) => ({
       const resources = [...items.values()];
       const hasNewResources = resources.length !== (index?.resources.length ?? 0);
       set({ related: { ...related, sameTags: mergeRelatedCandidates(related.sameTags, sameTagCandidates(resources.find((resource) => resource.key === referenceResource), resources)) }, relatedError: related.error, ...(index ? { resources: { ...index, resources } } : {}) });
-      if (hasNewResources) void get().loadAlarms();
+      if (hasNewResources && !get().resourceLoading) void get().loadAlarms();
       if (related.graph.state === 'loading') relatedTimer = setTimeout(() => { if (r.current() && get().workspaceActive) void get().loadRelated(false); }, 2000);
     } catch (error) { if (r.current()) set({ relatedError: (error as Error).message }); }
     finally { if (r.current()) set({ relatedLoading: false }); }
@@ -190,7 +212,7 @@ export const useMonitoring = create<MonitoringState>((set, get) => ({
       controllers.get('metrics')?.abort(); controllers.get('related')?.abort(); if (relatedTimer) clearTimeout(relatedTimer);
       set({ resources: old ? { ...old, resources } : { scope: found.scope, resources, types: [], complete: false, observation: { attemptedAt: new Date().toISOString() } }, selectedResources: legacyTooLarge ? [] : candidates, metrics: undefined, metricsLoading: false, referenceResource: undefined, related: undefined, relatedLoading: false, relatedError: undefined, restoreCandidates: legacyTooLarge ? candidates : [], restoreMissingKeys: found.unresolvedKeys, restoreNotice: legacyTooLarge ? `저장된 구성의 대상이 ${MAX_OBSERVED}개를 넘습니다. 후보 ${candidates.length}개에서 최대 ${MAX_OBSERVED}개를 직접 선택하세요. 원래 구성은 보존됩니다.` : found.unresolvedKeys.length ? `자원 ${found.unresolvedKeys.length}개를 아직 확인하지 못했습니다. 관계 수집 상태를 확인한 뒤 다시 복원하세요.` : !candidates.length ? '현재 조회 범위에 일치하는 자원이 없습니다. 자원 목록을 확인한 뒤 다시 복원하세요.' : `구성 '${group.name}'을 복원했습니다.` });
       if (skipped.length) set({restoreNotice: `${get().restoreNotice} 구성 전용 또는 ALB 맥락을 다시 선택해야 하는 자원 ${skipped.length}개는 자동 추가하지 않았습니다.`});
-      if (found.resources.length) void get().loadAlarms();
+      if (found.resources.length && !get().resourceLoading) void get().loadAlarms();
       if (group.tagFilters.length && (MONITORING_RESOURCE_TYPES.some(([type]) => !get().resourceCoverage[type]?.complete) || resources.some((resource) => resource.tagsStatus !== 'complete'))) set({ restoreNotice: `${get().restoreNotice} 태그 조회 범위가 부족하여 아직 확인하지 못한 대상이 있을 수 있습니다.` });
       if (!legacyTooLarge && candidates.length) get().setReferenceResource(candidates[0]);
     } catch (error) { if (r.current()) set({ restoreNotice: `구성 복원 실패: ${(error as Error).message}` }); }
@@ -263,6 +285,7 @@ export const useMonitoring = create<MonitoringState>((set, get) => ({
     finally { if (r.current()) set({ historyLoading: false }); }
   },
   setCustomTime(field, value) {
+    if (get()[field] === value) return;
     controllers.get('metrics')?.abort(); controllers.get('history')?.abort(); clearHistoryTimer();
     set({ [field]: value, metrics: undefined, metricsLoading: false, history: undefined, historyWindow: undefined, historyError: undefined, historyLoading: false });
     if (!get().selectedAlarm || get().range !== 'custom') return;
@@ -273,7 +296,14 @@ export const useMonitoring = create<MonitoringState>((set, get) => ({
       if (g === generation && get().workspaceActive && get().range === 'custom' && current?.name === selected.name && current.type === selected.type && current.region === selected.region) void get().loadHistory();
     }, 300);
   },
-  setRange(range) { clearHistoryTimer(); controllers.get('metrics')?.abort(); set({ range, metrics: undefined, metricsLoading: false, ...(range === 'custom' ? { autoRefresh: 0 } : {}) }); if (get().selectedAlarm) void get().loadHistory(); },
+  setRange(range, dates) {
+    const current = get();
+    if (range === current.range && (!dates || (dates.customStart === current.customStart && dates.customEnd === current.customEnd))) return;
+    clearHistoryTimer();
+    controllers.get('metrics')?.abort();
+    set({ range, ...dates, metrics: undefined, metricsLoading: false, ...(range === 'custom' ? { autoRefresh: 0 } : {}) });
+    if (get().selectedAlarm) void get().loadHistory();
+  },
 }));
 export function matchingAlarms(alarms: AlarmRecord[], query: string, state: string): AlarmRecord[] {
   return alarms.filter((a) => (state === 'ALL' || a.state === state) && `${a.name} ${a.reason ?? ''}`.toLowerCase().includes(query.toLowerCase()));

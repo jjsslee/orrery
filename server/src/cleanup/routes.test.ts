@@ -15,5 +15,8 @@ test('history endpoint resolves only server-known findings in the current snapsh
  assert.equal((await req({})).statusCode,400);assert.equal(calls,0);
  const body={findingId:'f',collectedAt:graph.collectedAt};
  const responses=await Promise.all([req(body),req(body)]);assert.ok(responses.every(r=>r.statusCode===200));assert.equal(calls,1);
+ graph.nodes[0].statusLabel='running';graph.nodes[0].props['상태']='stopped';
+ assert.equal((await req(body)).statusCode,409);assert.equal(calls,1);
+ graph.nodes[0].statusLabel='stopped';
  graph.account='111111111111';assert.equal((await req(body)).statusCode,409);assert.equal(calls,1);await app.close();
 });

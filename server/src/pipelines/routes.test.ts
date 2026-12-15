@@ -15,7 +15,7 @@ test('execution detail uses the selected execution and version, paginates action
     }
   } };
   const app = Fastify();
-  registerPipelineRoutes(app, async () => ({ clients: { get: () => client } as unknown as ClientFactory, account: '111111111111', region: 'ap-northeast-2', arn: 'arn:aws:iam::111111111111:user/demo' }));
+  registerPipelineRoutes(app, async () => ({ source: 'profile:demo', clients: { get: () => client } as unknown as ClientFactory, account: '111111111111', region: 'ap-northeast-2', arn: 'arn:aws:iam::111111111111:user/demo' }));
   const id = '11111111-1111-1111-1111-111111111111';
   const result = await app.inject(`/api/pipelines?name=demo&execution=${id}`);
   assert.equal(result.statusCode, 200);
@@ -53,7 +53,7 @@ test('pipeline catalog returns tags from the authenticated partition and isolate
     return { tags: [{ key: 'Environment', value: 'Prod' }, { key: 'Empty', value: '' }] };
   } };
   const app = Fastify();
-  registerPipelineRoutes(app, async () => ({ clients: { get: () => client } as unknown as ClientFactory, account: '111111111111', region: 'cn-north-1', arn: 'arn:aws-cn:iam::111111111111:user/demo' }));
+  registerPipelineRoutes(app, async () => ({ source: 'profile:demo', clients: { get: () => client } as unknown as ClientFactory, account: '111111111111', region: 'cn-north-1', arn: 'arn:aws-cn:iam::111111111111:user/demo' }));
   const response = await app.inject('/api/pipelines?nextToken=previous-page');
   assert.equal(response.statusCode, 200);
   const body = response.json();
@@ -63,4 +63,17 @@ test('pipeline catalog returns tags from the authenticated partition and isolate
   assert.equal(body.tags.denied.error, 'AccessDenied'); assert.ok(body.names.includes('denied'));
   assert.equal(peak, 3);
   await app.close();
+});
+
+test('every pipeline response identifies its actual credential source, account and region', async () => {
+  const app = Fastify();
+  const scope = { source: 'profile:demo', account: '111111111111', region: 'ap-northeast-2' };
+  const clients = { get: () => ({ send: async () => ({}) }) } as unknown as ClientFactory;
+  registerPipelineRoutes(app, async () => ({ ...scope, clients, arn: 'arn:aws:iam::111111111111:user/demo' }));
+  try {
+    for (const q of ['', '?name=demo', '?name=demo&execution=11111111-1111-1111-1111-111111111111']) {
+      const res = await app.inject('/api/pipelines' + q);
+      assert.deepEqual(res.json().scope, scope);
+    }
+  } finally { await app.close(); }
 });

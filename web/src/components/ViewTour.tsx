@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, CircleHelp, X } from 'lucide-react';
 import { uiText, useLanguage } from '../i18n';
-import { markTourSeen, tourSeen, tourSteps } from '../model/viewTour';
+import { markTourSeen, shouldStartTour, tourSeen, tourSteps } from '../model/viewTour';
 import type { ViewMode } from '../model/store';
 
 interface TourProps { view: ViewMode; hasCleanup: boolean }
@@ -10,11 +10,13 @@ interface TourProps { view: ViewMode; hasCleanup: boolean }
 export function ViewTour({ view, hasCleanup }: TourProps) {
   useLanguage();
   const [open, setOpen] = useState(false);
+  const [intro, setIntro] = useState(false);
   useEffect(() => {
-    if (tourSeen(view)) return;
+    if (!shouldStartTour()) return;
     const start = () => {
       if (document.querySelector('dialog[open]')) return;
       document.removeEventListener('close', start, true);
+      setIntro(true);
       setOpen(true);
     };
     document.addEventListener('close', start, true);
@@ -22,15 +24,15 @@ export function ViewTour({ view, hasCleanup }: TourProps) {
     return () => document.removeEventListener('close', start, true);
   }, [view]);
   return <>
-    <button type="button" className="btn tour-trigger" title={uiText('이 화면 사용법 보기')}
-      aria-label={uiText('사용법')} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+    <button type="button" className={`btn tour-trigger${!open && !tourSeen(view) ? ' unseen' : ''}`} title={uiText('이 화면 사용법 보기')}
+      aria-label={uiText('사용법')} aria-haspopup="dialog" onClick={() => { setIntro(false); setOpen(true); }}>
       <CircleHelp size={15} aria-hidden/><span>{uiText('사용법')}</span>
     </button>
-    {open && createPortal(<TourDialog key={String(hasCleanup)} view={view} hasCleanup={hasCleanup} close={() => setOpen(false)}/>, document.body)}
+    {open && createPortal(<TourDialog key={String(hasCleanup)} intro={intro} view={view} hasCleanup={hasCleanup} close={() => setOpen(false)}/>, document.body)}
   </>;
 }
 
-function TourDialog({ view, hasCleanup, close }: TourProps & { close: () => void }) {
+function TourDialog({ view, hasCleanup, intro, close }: TourProps & { intro: boolean; close: () => void }) {
   const language = useLanguage();
   const dialog = useRef<HTMLDialogElement>(null);
   const card = useRef<HTMLDivElement>(null);
@@ -57,7 +59,13 @@ function TourDialog({ view, hasCleanup, close }: TourProps & { close: () => void
       // Monitoring remounts its workspace when the account is verified.
       const selector = step.target === '.rail .search' && window.matchMedia('(max-width: 820px)').matches
         ? '.filter-toggle' : step.target;
-      const current = document.querySelector<HTMLElement>(selector) ?? undefined;
+      let current = document.querySelector<HTMLElement>(selector) ?? undefined;
+      if (!current?.getClientRects().length) {
+        // A collapsed monitoring panel is reached through its visible navigation button.
+        const panelId = step.target === '.mw-search' ? 'mw-find' : step.target === '.mw-related > header' ? 'mw-related' : undefined;
+        current = panelId ? document.querySelector<HTMLElement>(`[aria-controls="${panelId}"]`) ?? undefined : undefined;
+        if (!current?.getClientRects().length) current = undefined;
+      }
       if (target !== current) {
         if (target) observer.unobserve(target);
         target = current;
@@ -111,7 +119,9 @@ function TourDialog({ view, hasCleanup, close }: TourProps & { close: () => void
         <p id="tour-body">{step.body}</p>
       </div>
       <footer>
-        {!last && <button type="button" className="tour-skip" onClick={close}>{uiText('건너뛰기')}</button>}
+        {intro && index === 0
+          ? <button type="button" className="tour-skip" onClick={close}>{uiText('전체 안내 건너뛰기')}</button>
+          : !last && <button type="button" className="tour-skip" onClick={close}>{uiText('건너뛰기')}</button>}
         {index > 0 && <button type="button" className="btn ghost" onClick={() => setIndex(index - 1)}>{uiText('이전')}</button>}
         <button type="button" ref={next} className="btn primary" onClick={last ? close : () => setIndex(index + 1)}>
           {last ? uiText('완료') : uiText('다음')}{!last && <ArrowRight size={14} aria-hidden/>}

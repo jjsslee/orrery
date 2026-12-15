@@ -28,7 +28,7 @@ const fixtures = [
 ] as const;
 
 test('every metric catalogue type is selectable; service discovery retains metric dimensions and tags', async () => {
-  const source = readFileSync(new URL('../metrics/cloudwatch.ts',import.meta.url),'utf8');
+  const source = readFileSync(new URL('../../../shared/src/metric-catalog.ts',import.meta.url),'utf8');
   const catalogue = [...source.matchAll(/case '([^']+)':/g)].map(m=>m[1]);
   assert.deepEqual([...MONITORING_TYPES].sort(),catalogue.sort());
   for(const f of fixtures) {
