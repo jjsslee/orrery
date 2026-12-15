@@ -1,112 +1,134 @@
-**English** · [한국어](README.ko.md)
+**한국어** · [English](README.en.md)
 
 <p align="center">
-  <img src="scripts/icon/orrery-app-1024.png" width="88" alt="Orrery">
+  <img src="scripts/icon/orrery-app-1024.png" width="64" alt="Orrery">
 </p>
 
 <h1 align="center">Orrery</h1>
 
-<p align="center"><strong>See how your AWS resources fit together.</strong></p>
-<p align="center">An AWS resource map for your desktop. Explore relationships, inspect health, and compare CloudWatch metrics using your own AWS profile.</p>
+<p align="center">내 AWS 프로필로 자원 간 연결, 보안 설정, CloudWatch 지표를 한눈에 보는 <strong>읽기 전용 데스크톱 앱</strong>입니다.</p>
 
-<p align="center">
-  <a href="https://github.com/jjsslee/orrery/releases/latest">Download</a> ·
-  <a href="#your-first-map">Get started</a> ·
-  <a href="https://github.com/jjsslee/orrery/issues">Report an issue</a> ·
-  <a href="docs/README.md">Documentation</a>
-</p>
+## 다운로드
 
-![Orrery topology view with fictional demonstration resources](docs/images/topology.png)
+**[최신 릴리즈](https://github.com/jjsslee/orrery/releases/latest)** · [Mac 설치](#macos-설치) · [Windows 설치](#windows-설치) · [AWS 연결](#첫-지도-열기)
 
-*Full map with fictional demo resources. Choose English or 한국어 from the language selector in the top bar. Your choice is saved on this device.*
-
-The app, its desktop menus, and update prompts support **English and Korean**. Switching languages keeps your current view, filters, and selected resources. AWS resource names, tags, and original AWS messages remain as provided.
-
-## From inventory to understanding
-
-AWS resources rarely tell the whole story on their own. Orrery brings their placement, connections, and observations into one view so you can find a resource and follow its context.
-
-| What you want to know | What Orrery provides |
+| 내 컴퓨터 | 최신 버전 다운로드 |
 |---|---|
-| Where does this resource belong? | A map of VPCs, subnets, regional services, and their relationships |
-| What is connected to it? | Upstream/downstream links, configuration references, tags, and resource details |
-| Which security settings might be missing? | WAF associations and policies, potential gaps with evidence, items for review, and unknowns |
-| What changed or needs attention? | Observed state, mapped alarms, and configuration relationship history |
-| How are related resources behaving? | CloudWatch charts for up to eight selected resources on a shared time range |
-| What might be worth reviewing? | Cleanup candidates such as unattached EBS volumes, with evidence and uncertainty |
+| Mac · Apple 칩 (M1, M2 등) | **[Apple Silicon용 ZIP](https://github.com/jjsslee/orrery/releases/latest/download/Orrery-macos-arm64.zip)** |
+| Mac · Intel 프로세서 | **[Intel Mac용 ZIP](https://github.com/jjsslee/orrery/releases/latest/download/Orrery-macos-x64.zip)** |
+| Windows · x64 기반 PC | **[Windows용 ZIP](https://github.com/jjsslee/orrery/releases/latest/download/Orrery-windows-x64.zip)** |
 
-**Read-only by design.** Orrery does not create, modify, or delete AWS resources. Cleanup views help you review candidates; they do not remove them.
+- **Mac**은 Apple 메뉴 → 이 Mac에 관하여에서 **칩**에 Apple이 표시되면 Apple Silicon용을, **프로세서**에 Intel이 표시되면 Intel Mac용을 받으세요.
+- **Windows**는 설정 → 시스템 → 정보 → **시스템 종류**에서 ‘x64 기반 프로세서’인지 확인하세요.
 
-## Download
+> **처음 실행할 때 보안 경고가 뜰 수 있습니다.** 위 링크로 받은 공식 파일이고 출처를 신뢰할 때만 아래 절차를 따르세요. 악성 코드가 감지되거나 파일이 손상됐다는 경고가 나오면 실행을 중단하세요. 회사 보안 정책으로 차단된 경우에는 IT 담당자에게 문의하세요.
 
-Choose the ZIP for your computer from the [latest release](https://github.com/jjsslee/orrery/releases/latest).
+### macOS 설치
 
-| Platform | Download |
+1. 내려받은 ZIP을 더블 클릭해 압축을 풉니다. 이미 `Orrery.app`이 보이면 다음 단계로 넘어갑니다.
+2. Finder에서 `Orrery.app`을 **응용 프로그램** 폴더로 옮긴 뒤, 그 폴더에서 **Orrery**를 더블 클릭합니다.
+
+#### Mac에서 개발자나 앱의 안전성을 확인할 수 없다고 표시될 때
+
+Orrery는 Apple Developer ID 서명과 공증을 받지 않아 첫 실행이 차단될 수 있습니다. 설치에 유료 Apple 개발자 계정은 필요 없습니다.
+
+1. 경고 창을 닫고 **Apple 메뉴 → 시스템 설정 → 개인정보 보호 및 보안**으로 이동합니다.
+2. 아래로 내려 **보안**에서 Orrery 옆의 **그래도 열기**를 클릭합니다.
+3. 암호나 Touch ID를 요청하면 인증하고, 확인 창에서 **열기**를 선택합니다.
+
+**그래도 열기**는 실행을 시도한 뒤 약 1시간 동안 표시됩니다. 시간이 지났다면 응용 프로그램 폴더에서 Orrery를 다시 열어 보세요. [Apple의 앱 열기 안내](https://support.apple.com/ko-kr/guide/mac-help/mh40616/mac)
+
+### Windows 설치
+
+1. 내려받은 ZIP을 마우스 오른쪽 버튼으로 클릭하고 **모두 추출**을 선택합니다.
+2. 압축을 푼 위치에서 **Orrery** 폴더를 열고 `Orrery.exe`를 더블 클릭합니다. 다른 곳으로 옮길 때는 **Orrery 폴더 전체**를 옮기세요.
+
+#### ‘Windows의 PC 보호’ 경고가 뜰 때
+
+Windows용 Orrery에는 게시자 서명이 없어 SmartScreen 경고가 뜰 수 있습니다.
+
+1. **추가 정보**를 눌러 앱 이름이 `Orrery.exe`인지 확인합니다.
+2. 공식 릴리즈에서 받은 파일이 맞으면 **실행**을 선택합니다. 실행 버튼이 없으면 보안 설정을 그대로 두고 설치를 중단하세요.
+
+[Microsoft의 SmartScreen 안내](https://learn.microsoft.com/ko-kr/windows/apps/package-and-deploy/smartscreen-reputation)
+
+## 첫 지도 열기
+
+1. **AWS 프로필을 준비합니다.** 필요한 조회 권한을 부여한 로컬 프로필을 사용하세요. IAM Identity Center/SSO는 [AWS CLI v2 안내](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html)에 따라 설정하고 로그인합니다. `aws login`으로 만든 콘솔 로그인 프로필도 사용할 수 있습니다.
+2. **Orrery에서 프로필과 리전을 선택합니다.** 프로필이 없으면 앱이 설정 방법을 안내합니다. SSO 프로필은 **브라우저에서 로그인**으로 연결할 수 있습니다.
+3. **확인할 자원을 찾습니다.** 이름 검색과 유형·상태·태그 필터로 범위를 좁힌 뒤, 노드를 선택해 상세 정보와 연결을 확인합니다.
+4. **관련 자원을 함께 살펴봅니다.** **모니터링**에서 자원을 선택하고 지원하는 지표와 연결된 경보를 같은 기간으로 비교합니다.
+
+토폴로지는 **경로 보기**로 시작합니다. **입체 보기**는 같은 경로의 배치 영역을 보여주고, **전체 지도**에서는 기존 관계 지도를 탐색할 수 있습니다. **보안** 탭에서는 **WAF 연결 현황**의 **적용 누락 후보**를 눌러 해당 진입점과 판단 근거를 확인합니다. **WAF 정책**에서는 Web ACL을 선택해 규칙을 검색할 수 있습니다.
+
+Orrery 계정이나 별도의 서버 가입은 필요 없습니다. AWS 자격증명은 내 컴퓨터에서 읽어 AWS에 직접 인증하며, 자원 정보와 설정은 로컬에 저장합니다. 자세한 경계는 [보안·저장 방식](docs/security.md)과 [사용 가이드](docs/usage.ko.md)를 참고하세요.
+
+![예시 자원으로 촬영한 Orrery 토폴로지 화면](docs/images/topology.png)
+
+*예시 자원의 전체 지도입니다. 상단 언어 선택에서 한국어와 English를 바꿀 수 있으며, 선택은 이 기기에 저장됩니다.*
+
+앱 화면·데스크톱 메뉴·업데이트 안내를 **한국어와 영어**로 제공합니다. 언어를 바꿔도 현재 화면·필터·선택 자원을 유지합니다. AWS 자원 이름·태그·AWS에서 받은 원문 메시지는 그대로 표시합니다.
+
+## 자원 목록에서, 연결의 맥락으로
+
+AWS 자원 하나만 봐서는 전체 구성이 잘 보이지 않습니다. Orrery는 자원의 위치와 연결, 관측 정보를 한 화면에 모아 필요한 자원을 찾고 주변 맥락을 따라갈 수 있게 돕습니다.
+
+| 궁금한 점 | Orrery에서 확인할 수 있는 것 |
 |---|---|
-| macOS · Apple Silicon | [Orrery-macos-arm64.zip](https://github.com/jjsslee/orrery/releases/latest/download/Orrery-macos-arm64.zip) |
-| macOS · Intel | [Orrery-macos-x64.zip](https://github.com/jjsslee/orrery/releases/latest/download/Orrery-macos-x64.zip) |
-| Windows · x64 | [Orrery-windows-x64.zip](https://github.com/jjsslee/orrery/releases/latest/download/Orrery-windows-x64.zip) |
+| 이 자원은 어디에 있나요? | VPC·서브넷·리전 서비스의 위치와 관계 지도 |
+| 무엇과 연결되어 있나요? | 상류·하류 연결, 설정 참조, 태그와 상세 정보 |
+| 어떤 보안 설정이 빠졌을 수 있나요? | [보안 현황](docs/usage.ko.md#보안-현황)에서 WAF 정책과 적용 누락 후보, 검토 필요, 미확인을 구분합니다. |
+| 무엇이 바뀌었거나 주의가 필요한가요? | 관측한 상태, 연결된 경보, 구성 관계의 변화 기록 |
+| 관련 자원은 어떻게 동작하고 있나요? | 선택한 최대 8개 자원의 같은 기간 CloudWatch 차트 |
+| 정리를 검토할 자원이 있나요? | 미연결 EBS 등의 후보와 판단 근거·불확실성 |
 
-**Mac:** extract the ZIP, move `Orrery.app` to Applications, then open it. **Windows:** extract the entire ZIP and open `Orrery/Orrery.exe`; keep its accompanying files together.
+**읽기 전용으로 동작합니다.** AWS 자원을 생성·수정·삭제하지 않습니다. 정리 후보도 검토를 돕는 정보이며, 앱에서 자원을 삭제하지 않습니다.
 
-These builds do not use Apple Developer ID/notarization or Windows publisher signing, so your OS may show a security warning. On Mac, review [Apple's opening guidance](https://support.apple.com/en-gb/102445). Organization security policies may prevent the app from running.
+## 관련 신호를 같은 화면에
 
-## Your first map
+![예시 CloudWatch 데이터로 촬영한 Orrery 모니터링 화면](docs/images/monitoring.png)
 
-1. **Have an AWS profile ready.** Use an existing local profile with the read permissions you intend to grant. For IAM Identity Center/SSO, set up and sign in through [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html). Console sign-in profiles created with `aws login` also work.
-2. **Open Orrery and choose a profile and region.** If there are no profiles, the app guides you through setup. SSO profiles can sign in using **브라우저에서 로그인** (“Sign in in browser”).
-3. **Find a resource.** Search by name, narrow by type/status/tag, then select a node to inspect its details and connections.
-4. **Follow the question.** Use **모니터링** (“Monitoring”) to select resources, compare supported metrics, and inspect their mapped alarms.
+*자원을 선택해 지표 흐름과 경보를 함께 확인합니다. 이미지의 수치는 실제 운영 데이터가 아닌 예시입니다.*
 
-Topology starts in **Paths**. Switch to **Isometric** for placement along the same path or **Full map** for the original relationship view. In **Security**, select **Potential gap** under **WAF associations** to see entry points that may need a Web ACL. Choose **WAF policy** to inspect and search rules. Incomplete reads are marked separately.
+모니터링은 직접 선택한 자원에서 시작합니다. 서비스에 맞는 지표를 같은 기간으로 비교하고, 누락·부분 조회를 구분하며, 선택한 구성을 저장해 다시 볼 수 있습니다. 자동 갱신은 선택 사항이며 모니터링 화면이 보일 때 동작합니다.
 
-No Orrery account or hosted backend is required. AWS credentials are resolved on your computer and used to authenticate directly to AWS. Resource metadata and settings are cached locally; see [security and privacy](docs/security.md).
+**읽기 전용 조회라도 CloudWatch 비용이 발생할 수 있습니다.** 조회할 자원과 기간을 먼저 확인하세요. 앱의 요청 제한이 AWS 비용 상한을 보장하지는 않습니다.
 
-## Keep related signals together
+## 매번 다시 설치하지 않아도
 
-![Orrery monitoring workspace with fictional CloudWatch data](docs/images/monitoring.png)
+**v0.11.1부터** 앱을 사용하는 동안 새 정식 릴리즈를 확인합니다. **업데이트**를 선택하면 다운로드·검증 후 앱을 교체하고 다시 실행하며, **나중에**를 선택하면 현재 버전을 계속 사용합니다. **업데이트 → 업데이트 확인…** 메뉴에서 바로 확인할 수도 있습니다. Windows는 `Alt`로 메뉴를 표시합니다.
 
-*Select resources, compare trends, and keep alarm context nearby. All values in this screenshot are synthetic demonstration data.*
+새 앱을 시작하지 못하면 이전 버전 복구를 시도합니다. 설치 위치에 쓰기 권한이 있어야 하며, OS 보안 정책에 따라 업데이트나 복구가 차단될 수 있습니다. **v0.11.0 이하에서는 v0.11.1 이상을 한 번 수동 설치**해야 합니다. 기존 updater에서 `Invalid package …/app.asar` 오류가 날 수 있습니다. Orrery를 종료하고 최신 ZIP을 푼 뒤 macOS는 앱 전체, Windows는 Orrery 폴더 전체를 교체하세요. 사용자 데이터·AWS 설정 폴더는 유지합니다.
 
-Monitoring starts with the resources you choose. Compare supported service metrics over a common time range, inspect missing or partial results, and save a selection for later. Optional automatic refresh runs while the monitoring view is visible.
+## 사용 전에 알아둘 범위
 
-**AWS charges can apply to metric queries even though they are read-only.** Review the selected resources and time range before querying. Orrery's request limits do not guarantee an AWS cost ceiling.
+- 한 번에 선택한 계정·리전을 봅니다. 지원 서비스와 경보 연결에는 범위가 있으며, 모든 AWS 서비스를 자동으로 다루거나 24시간 장애를 감시하는 서비스는 아닙니다.
+- 관계선은 수집한 구성 정보입니다. 실제 통신 성공·접근 허용이나 장애 원인을 증명하지 않습니다.
+- 권한 부족·부분 수집·지표 없음은 정상 상태나 미사용 자원과 구분합니다.
+- 전체 구성 수집은 한 번에 SDK 명령 3,000회 또는 5분 중 먼저 도달한 시점에 멈추고, 그때까지 확인한 결과를 표시합니다. SDK 내부 재시도와 경보 조회는 횟수에서 제외합니다.
+- 자원 정보는 로컬에 평문으로 캐시합니다. 장치 접근을 보호하고 필요한 권한으로 범위를 좁힌 AWS 프로필을 사용하세요.
+- Windows 실환경의 업데이트·복구와 실제 릴리즈 간 업데이트는 추가 검증이 필요합니다. 버전별 확인 범위는 [릴리즈 노트](https://github.com/jjsslee/orrery/releases)를 참고하세요.
 
-## Updates without reinstalling every time
+## 질문이나 개선 의견이 있나요?
 
-Starting with **v0.11.1**, Orrery checks for newer stable releases while it is open. Choose **Update** to download, verify, replace, and restart the app, or **Later** to keep using the current version. The **Update → Check for updates…** menu checks immediately; on Windows, press `Alt` to show the menu.
+[GitHub Issues](https://github.com/jjsslee/orrery/issues)에 앱 버전, OS·CPU, 기대한 동작과 예시를 알려주세요. 자격증명·실제 계정 목록·내부 인프라 정보는 제외해 주세요.
 
-If the new app does not start successfully, Orrery attempts to restore the previous version. A writable installation location is required, and OS security policies can block an update or recovery. **Versions through v0.11.0 need one manual installation of v0.11.1 or later.** Their updater can fail with `Invalid package …/app.asar`. Quit Orrery, extract the latest ZIP, and replace the entire app (macOS) or Orrery folder (Windows). Keep your user data and AWS configuration folders.
+[상세 사용 안내와 프로젝트 문서](docs/README.md) · [릴리즈 이력](https://github.com/jjsslee/orrery/releases)
 
-## Know the boundaries
+### CodePipeline 배포 현황
 
-- Work with one selected account and region at a time. Service coverage and alarm mapping are bounded; this is not an all-services AWS inventory or a 24/7 incident service.
-- Relationships describe collected configuration, not proof that traffic is flowing, access is allowed, or one resource caused another's failure.
-- Missing permissions, incomplete collection, and missing metric data remain distinct from a healthy or unused resource.
-- Each configuration scan stops at 3,000 SDK commands or 5 minutes, whichever comes first, and shows the results collected so far. The command count excludes internal SDK retries and alarm lookups.
-- Cached infrastructure metadata is stored locally in plaintext. Protect your device and use an appropriately scoped AWS profile.
-- Native Windows update/recovery and real release-to-release upgrades still need real-device validation. See each [release's notes](https://github.com/jjsslee/orrery/releases) for its tested scope.
+보드와 상세 패널의 승인 대기 노드를 클릭하면 해당 파이프라인의 AWS Console이 열립니다. 브라우저의 AWS 로그인 세션을 사용하므로 계정을 확인한 뒤 콘솔에서 승인하세요. Orrery는 승인 요청을 직접 전송하지 않습니다.
 
-## Questions or feedback?
+상단 **CodePipeline → 파이프라인 추가**에서 여러 항목을 선택하면 단계 흐름을 한 보드에서 비교할 수 있습니다. 행의 이름을 선택하면 오른쪽에 해당 파이프라인의 액션 상태·실패 원인·실행 이력이 표시됩니다. 상태 필터와 이름·태그 검색은 보드 표시만 바꾸며 저장 목록을 지우지 않습니다. 행의 ×는 목록에서만 제거합니다.
 
-Open an [issue](https://github.com/jjsslee/orrery/issues) with your app version, OS/CPU, expected behavior, and a sanitized example. Please leave out credentials, account inventories, and private infrastructure details.
+검색창은 이름, 태그 키·값, `키=값`을 대소문자 구분 없이 부분 검색합니다(예: `Environment=prod`). **파이프라인 추가**의 **전체 선택**은 검색어가 있으면 검색 결과에만 적용하며, 검색 밖의 기존 선택은 유지합니다. **선택 해제**도 같은 범위에 적용합니다. 목록의 모든 페이지를 자동으로 읽은 뒤 일괄 선택이 활성화됩니다. 목록 조회 실패 시 일부 결과를 전체로 선택하지 않도록 일괄 선택을 막습니다.
 
-[Detailed guides and project documentation](docs/README.md) · [Release history](https://github.com/jjsslee/orrery/releases)
+태그는 화면 진입 및 **목록·태그 새로고침** 때 조회하며 15초 실행 상태 갱신과는 별개입니다. 태그 조회에는 `codepipeline:ListTagsForResource` 권한이 필요합니다. 태그 조회 실패는 항목에 표시하고 검색 누락 가능성을 안내하며, 이름 조회·선택은 유지합니다. 태그 자체는 localStorage에 저장하지 않습니다.
 
-### CodePipeline deployment status
+선택 목록은 현재 브라우저의 localStorage에 프로필·계정·리전별로 자동 저장됩니다. 새로고침·앱 재시작 후 같은 범위에서 복원되며 PC 간 동기화는 없습니다. 저장 실패는 화면에 표시합니다. AWS에서 삭제되었거나 권한이 없는 항목도 목록에서 자동 제거하지 않고 조회 오류를 표시합니다.
 
-Open **CodePipeline → Add pipelines** to monitor multiple pipelines as stage flows. Select a row name to inspect actions, AWS failure messages and execution history on the right. Name/tag search and status filters only affect visible rows. The × button removes a pipeline from your board, never from AWS.
+화면이 보일 때 진행 중/중지 중 실행이 있으면 15초, 없으면 60초마다 새 실행을 확인합니다. 최대 3개 파이프라인을 동시에 조회하며 일부 실패는 다른 항목의 갱신을 막지 않습니다. 화면 이탈·프로필/계정/리전 변경 시 이전 요청을 취소합니다. 오른쪽에서 과거 실행을 선택해도 보드는 최신 실행을 유지하며 **최신 실행 보기**로 돌아올 수 있습니다. 이력은 20개씩 추가 조회합니다.
 
-Click a pending approval node in the board or inspector to open its pipeline in AWS Console. Check the account in your browser's AWS session before approving there. Orrery does not submit approvals itself.
+단계 이름·수는 실행 당시 구성에 따릅니다. 승인 대기는 AWS Approval 액션으로 확인하며, 과거 재시도는 액션 상세에 남기고 보드에는 액션별 최신 시도 상태를 표시합니다. 실행 기록이 없거나 일부 액션만 완료된 단계는 성공으로 표시하지 않습니다. 실패 메시지는 AWS 응답이며 CodeBuild 로그는 조회하지 않습니다. AWS 변경·재실행·승인 기능은 없습니다.
 
-Search matches names, tag keys, values and `key=value` case-insensitively by substring (e.g. `Environment=prod`). In **Add pipelines**, **Select all** and **Deselect all** apply to all search results while preserving selections outside the search. All catalog pages load automatically before bulk selection is enabled. A failed catalog page disables bulk selection so partial results cannot be mistaken for the full list.
-
-Tags load on screen entry and **Refresh list and tags**, independently of execution polling. The `codepipeline:ListTagsForResource` permission is required. Tag failures are shown per pipeline with a warning about incomplete tag search; name-based selection remains available. Tags are not stored in localStorage.
-
-Selections are saved automatically in browser localStorage, separately by profile, account and region, and restored on reload or restart. They do not sync across devices. Storage failures are shown explicitly. Deleted or inaccessible pipelines stay selected with a read error until removed manually.
-
-While visible, the board checks every 15 seconds when executions are running/stopping, otherwise every 60 seconds to discover new runs. Up to three pipelines are queried concurrently; one failure does not block other rows. Leaving the screen or changing scope cancels old requests. Historical selection in the inspector never replaces the latest execution on the board. Use **Follow latest execution** to return. History loads in pages of 20.
-
-Stage names and counts come from the execution’s pipeline version. Approval waits require an AWS Approval action. The board uses the latest attempt per action; the inspector preserves retry history. Missing or incomplete actions never imply stage success. CodeBuild logs are not fetched. No mutations, retries or approvals are offered.
-
-Required CodePipeline permissions: `ListPipelines`, `ListPipelineExecutions`, `GetPipelineExecution`, `GetPipeline`, `ListActionExecutions`, `ListTagsForResource`. Unavailable pipeline versions or action histories exceeding 20 pages surface as errors.
+필요 권한(모두 `codepipeline:` 접두사): `ListPipelines`, `ListPipelineExecutions`, `GetPipelineExecution`, `GetPipeline`, `ListActionExecutions`, `ListTagsForResource`. 상세 액션 이력이 20페이지를 넘거나 실행 당시 구성 조회에 실패하면 오류를 표시합니다.

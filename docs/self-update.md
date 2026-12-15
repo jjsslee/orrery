@@ -1,6 +1,6 @@
 # 자체 업데이트 운영 가이드
 
-[문서 목록](README.md) · [제품 소개](../README.ko.md) · [English](../README.md)
+[문서 목록](README.md) · [제품 소개](../README.md) · [English](../README.en.md)
 
 ## v0.11.0 이하에서 처음 올릴 때
 

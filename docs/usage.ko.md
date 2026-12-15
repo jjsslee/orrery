@@ -1,6 +1,6 @@
 # Orrery 사용 가이드
 
-[문서 목록](README.md) · [English overview](../README.md) · [한국어 소개](../README.ko.md)
+[문서 목록](README.md) · [다운로드](../README.md#다운로드) · [Mac 설치](../README.md#macos-설치) · [Windows 설치](../README.md#windows-설치) · [English overview](../README.en.md)
 
 이 문서는 현재 앱의 사용 흐름과 화면의 의미를 설명합니다. 앱 UI는 한국어와 영어를 지원하며, 과거 계획 문서의 화면·수치와 다를 수 있습니다.
 

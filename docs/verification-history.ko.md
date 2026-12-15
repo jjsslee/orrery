@@ -1,6 +1,6 @@
 # 과거 검증 기록
 
-[문서 목록](README.md) · [English overview](../README.md) · [한국어 소개](../README.ko.md)
+[문서 목록](README.md) · [한국어 소개](../README.md) · [English overview](../README.en.md)
 
 이 문서는 각 날짜·버전에서 수행한 검증을 보존합니다. 과거 승인·비용 범위는 새 AWS 조회 권한이 아니며, 과거 통과가 현재 릴리즈나 모든 환경의 성공을 보장하지 않습니다. 실환경 식별자는 공개 문서용 예시로 대체했습니다. 현재 업데이트 검증은 [자체 업데이트 운영 가이드](self-update.md)를 참고하세요.
 

@@ -1,6 +1,6 @@
 # Security and privacy
 
-[Documentation](README.md) · [English product guide](../README.md) · [한국어 소개](../README.ko.md)
+[Documentation](README.md) · [한국어 소개](../README.md) · [English product guide](../README.en.md)
 
 ## What stays on your computer
 

@@ -1,8 +1,8 @@
 # 개발 및 패키징
 
-[문서 목록](README.md) · [English overview](../README.md) · [한국어 소개](../README.ko.md)
+[문서 목록](README.md) · [한국어 소개](../README.md) · [English overview](../README.en.md)
 
-이 문서는 소스에서 실행·빌드하는 개발자용 안내입니다. 앱 사용자용 설치 안내는 [한국어 README](../README.ko.md)를 참고하세요.
+이 문서는 소스에서 실행·빌드하는 개발자용 안내입니다. 앱을 설치하려면 [최신 버전 다운로드](../README.md#다운로드)에서 [Mac 설치](../README.md#macos-설치) 또는 [Windows 설치](../README.md#windows-설치)를 참고하세요.
 
 권장 환경: Node.js 24 이상과 npm. 현재 데스크톱 패키징 의존성의 최소 Node.js 요구사항은 22.12입니다.
 

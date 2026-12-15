@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · **English** · [한국어](development.ko.md)
 
-This guide is for contributors building Orrery from source. For installation and everyday use, start with the [product README](../README.md).
+This guide is for contributors building Orrery from source. For installation and everyday use, start with the [product README](../README.en.md#download).
 
 ## Prerequisites
 

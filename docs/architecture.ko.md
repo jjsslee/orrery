@@ -1,6 +1,6 @@
 # 구조와 보안 경계
 
-[문서 목록](README.md) · [English overview](../README.md) · [한국어 소개](../README.ko.md)
+[문서 목록](README.md) · [한국어 소개](../README.md) · [English overview](../README.en.md)
 
 현재 소스 기준 개발 참고 문서입니다. 앱 사용과 설치는 루트 README, 업데이트 거래와 복구는 [자체 업데이트 운영 가이드](self-update.md)를 참고하세요.
 

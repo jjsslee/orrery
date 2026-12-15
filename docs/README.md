@@ -1,6 +1,6 @@
 # Orrery documentation
 
-[English](../README.md) · [한국어](../README.ko.md)
+[한국어](../README.md) · [English](../README.en.md)
 
 The root READMEs introduce the product, installation, and first use. Development details and dated implementation records live here.
 
@@ -8,8 +8,8 @@ The root READMEs introduce the product, installation, and first use. Development
 
 | Guide | Language | Read it for |
 |---|---|---|
-| [Product and downloads](../README.md) | English | Install, connect an AWS profile, explore the interface |
-| [제품 소개와 다운로드](../README.ko.md) | 한국어 | 설치, AWS 연결, 주요 기능, 제한사항 |
+| [제품 소개와 다운로드](../README.md#다운로드) | 한국어 | [Mac 설치](../README.md#macos-설치), [Windows 설치](../README.md#windows-설치), AWS 연결, 주요 기능 |
+| [Product and downloads](../README.en.md#download) | English | Install, connect an AWS profile, explore the interface |
 | [사용 가이드](usage.ko.md) | 한국어 | 지도·필터·정리 후보·모니터링·라이브 갱신의 상세 동작 |
 | [Security and privacy](security.md) | English | Local data, read-only boundaries, update trust and support |
 
