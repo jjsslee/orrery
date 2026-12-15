@@ -59,7 +59,9 @@ The Windows build has no publisher signature, so SmartScreen may warn you on fir
 3. **Find a resource.** Search by name, narrow by type/status/tag, then select a node to inspect its details and connections.
 4. **Follow the question.** Use **모니터링** (“Monitoring”) to select resources, compare supported metrics, and inspect their mapped alarms.
 
-Topology starts in **Paths**. Switch to **Isometric** for placement along the same path or **Full map** for the original relationship view. In **Security**, select **Potential gap** under **WAF associations** to see entry points that may need a Web ACL. Choose **WAF policy** to inspect and search rules. Incomplete reads are marked separately.
+Topology starts in **Paths**. Switch to **Isometric** for placement along the same path or **Full map** for the original relationship view. In any view, drag an empty area to pan and use the mouse wheel or pinch on a trackpad to zoom.
+
+In **Security**, select **Potential gap** under **WAF associations** to see entry points that may need a Web ACL. In **Security settings**, search by domain and click a URL to open it in your browser. REST API URLs include the deployment stage. Click **Show on map** at the end of a row to locate the resource. Choose **WAF policy** to inspect and search rules. Incomplete reads are marked separately.
 
 No Orrery account or hosted backend is required. AWS credentials are resolved on your computer and used to authenticate directly to AWS. Resource metadata and settings are cached locally; see [security and privacy](docs/security.md).
 

@@ -8,6 +8,7 @@ import { securityRows } from '../model/security';
 import { useMonitoring } from '../model/monitoring';
 import { EDGE_KIND_LABEL, TYPE_META } from '../model/types';
 import { TypeIcon } from '../components/TypeIcon';
+import { EndpointLinks } from '../components/EndpointLinks';
 import { StatusDot } from '../components/StatusDot';
 import { Sparkline } from '../components/Sparkline';
 import { fmtDateTime, fmtNumber, fmtProp } from '../components/format';
@@ -96,6 +97,7 @@ export function Inspector({ openPolicy }: { openPolicy: (id: string) => void }) 
           {checks.map(row => <div className={row.state} key={[row.stage,row.summary].join('|')}>
             <b>{row.stage && row.stage+' · '}{row.summary}</b>
             <div>{row.reason}</div>
+            <EndpointLinks row={row}/>
           </div>)}
         </section>}
         {node.type === 'waf-acl' && <button type="button" className="btn" onClick={() => openPolicy(node.id)}>{uiText('WAF 정책 보기')}</button>}
@@ -157,7 +159,10 @@ export function Inspector({ openPolicy }: { openPolicy: (id: string) => void }) 
           <h3>{uiText("속성")}</h3>
           <dl className="props">
             {parent && <><dt>{uiText("위치")}</dt><dd><button type="button" className="link-node" onClick={() => select(parent.id, { reveal: true })}><TypeIcon type={parent.type} size={12} />{parent.name}</button></dd></>}
-            {props.map(([k, v]) => <div key={k} className="prop"><dt>{uiText(k)}</dt><dd className={typeof v === 'string' && /^[\w./:-]+$/.test(v) && v.length > 12 ? 'mono' : ''}>{fmtProp(v,k)}</dd></div>)}
+            {props.map(([k, v]) => <div key={k} className="prop">
+              <dt>{k === '엔드포인트' && node.type === 'api-gateway' && node.props['유형'] === 'REST' ? uiText('기본 호스트') : uiText(k)}</dt>
+              <dd className={typeof v === 'string' && /^[\w./:-]+$/.test(v) && v.length > 12 ? 'mono' : ''}>{fmtProp(v,k)}</dd>
+            </div>)}
           </dl>
         </section>
 

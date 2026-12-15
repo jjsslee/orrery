@@ -66,6 +66,14 @@
 .sec-line .link-btn { display:block; padding:2px 0; }
 .sec-resource { min-width:0; }
 .sec-reason { color:var(--ink-2); font-size:var(--fs-small); }
+.endpoint-link {
+  display:flex; align-items:flex-start; gap:5px; width:fit-content; max-width:100%; padding:3px 0;
+  color:color-mix(in srgb,var(--cat-database) 75%,var(--ink)); overflow-wrap:anywhere;
+  text-underline-offset:3px; text-decoration-color:color-mix(in srgb,currentColor 50%,transparent);
+}
+.endpoint-link svg { flex:none; margin-top:3px; }
+.endpoint-link:hover,.endpoint-link:focus-visible { text-decoration-color:currentColor; }
+.endpoint-note { display:block; margin-top:4px; }
 .sec-columns { background:var(--canvas); font-size:var(--fs-small); color:var(--ink-3); }
 .sec-line.picked,.sec-check:hover,.sec-link button:hover,.sec-resource:hover,.sec-filter button:hover,.waf-targets button:hover { background:var(--panel-2); }
 .waf-dialog { background:var(--panel); color:var(--ink); padding:0; border:1px solid var(--line-strong); border-radius:14px; width:min(900px,94vw); max-height:90vh; box-shadow:var(--shadow-pop); }

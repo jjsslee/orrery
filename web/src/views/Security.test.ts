@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ResourceGraph, ResourceNode } from '@orrery/shared';
 import { Security, WafPolicyDialog } from './Security';
+import { PathMap } from '../canvas/PathMap';
 import { useStore } from '../model/store';
 
 const acl: ResourceNode = {
@@ -28,6 +29,20 @@ test('security separates WAF associations and policy inventory, showing partial 
   assert.match(body,/edge-demo/);
 });
 
+test('security shows the deployed stage as an external link, separately from the map button', () => {
+  const rest: ResourceNode = {id:'api:demo',nativeId:'demo',name:'Demo',region:graph.region,type:'api-gateway',
+    category:'network',status:'healthy',props:{유형:'REST','엔드포인트 유형':'EDGE',엔드포인트:'demo.execute-api.ap-northeast-2.amazonaws.com'},wafStages:[{name:'prod'}]};
+  const render = () => renderToStaticMarkup(createElement(Security,{graph:{...graph,nodes:[rest]},openPolicy:()=>{}}));
+  const body = render();
+  assert.match(body, /href="https:\/\/demo\.execute-api\.ap-northeast-2\.amazonaws\.com\/prod"/);
+  assert.match(body, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(body, /403/);
+  assert.match(body, /title="지도에서 보기"/);
+  rest.props['기본 엔드포인트 사용']=false;
+  assert.doesNotMatch(render(), /href=/);
+  assert.match(render(), /기본 엔드포인트가 꺼져 있습니다/);
+});
+
 test('policy dialog distinguishes rule overrides, an empty ACL and unavailable details',()=>{
   const render = (wafRules:ResourceNode['wafRules'])=>renderToStaticMarkup(createElement(WafPolicyDialog,{graph,acl:{...acl,wafRules},close:()=>{}}));
   const body = render(acl.wafRules);
@@ -36,6 +51,31 @@ test('policy dialog distinguishes rule overrides, an empty ACL and unavailable d
   assert.match(body,/그룹 규칙 따름/);
   assert.match(render([]),/등록된 규칙이 없습니다/);
   assert.match(render(undefined),/규칙 상세를 확인하지 못했습니다/);
+});
+
+test('the security map shortcut opens a pannable viewport in both path projections', () => {
+  const previous = useStore.getState();
+  // Server rendering reads the initial snapshot instead of the live store.
+  const initial = useStore.getInitialState();
+  const snapshot = { graph: initial.graph, selectedId: initial.selectedId, locateRequest: initial.locateRequest };
+  try {
+    for (const mode of ['path', 'space'] as const) {
+      useStore.setState({ graph, view: 'security', mapMode: mode });
+      useStore.getState().locate('cdn');
+      const state = useStore.getState();
+      assert.equal(state.view, 'topology');
+      assert.equal(state.selectedId, 'cdn');
+      assert.equal(state.mapMode, mode);
+      assert.equal(state.locateRequest?.id, 'cdn');
+      Object.assign(initial, { graph, selectedId: state.selectedId, locateRequest: state.locateRequest });
+      const body = renderToStaticMarkup(createElement(PathMap, { space: mode === 'space', modes: null, openPolicy: () => {} }));
+      assert.match(body, /react-flow__pane[^"]*draggable/);
+      assert.match(body, /title="화면에 맞추기"/);
+    }
+  } finally {
+    Object.assign(initial, snapshot);
+    useStore.setState(previous, true);
+  }
 });
 
 test('topology starts in path mode and changing the projection retains the selection',()=>{

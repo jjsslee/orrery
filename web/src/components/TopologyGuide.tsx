@@ -14,6 +14,7 @@ export function TopologyGuide() {
       <div className="guide-content">
         <header className="guide-header"><div><h2 id="topology-guide-title">{uiText("도식 가이드")}</h2><p>{uiText("자원과 연결 관계를 읽는 방법")}</p></div><button type="button" className="icon-btn" autoFocus aria-label={uiText("도식 가이드 닫기")} onClick={() => dialog.current?.close()}><X size={18} /></button></header>
         <section><h3>{uiText("지도 보기 방식")}</h3>
+          <p>{uiText('빈 곳을 드래그해 지도를 옮기고 마우스 휠이나 트랙패드 핀치로 확대·축소하세요. 경로 보기와 입체 보기에서는 하단의 배율을 누르면 전체 경로가 화면에 맞춰집니다.')}</p>
           <p>{uiText('경로 보기에서 시작 자원과 경로를 선택하세요. 입체 보기로 바꾸면 같은 경로를 VPC·리전·글로벌 위치와 함께 볼 수 있습니다. WAF 배지를 누르면 연결된 정책이 열립니다.')}</p>
           <p>{uiText('같은 대상이 경로마다 반복될 수 있습니다. 경로는 최대 5단계, 60개 자원까지 표시합니다. 모든 관계와 활동은 전체 지도에서 확인하세요.')}</p>
         </section>

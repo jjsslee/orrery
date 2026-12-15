@@ -18,6 +18,8 @@ Credential providers and AWS CLI authentication are separate from resource disco
 
 ## Local access
 
+Security settings and resource details link to AWS service endpoints. Orrery does not probe those URLs during collection. Clicking a link opens it in the browser without passing the local API token or AWS profile credentials. The browser may send existing cookies for that destination. Check the displayed domain, protocol and port before opening a link.
+
 The API binds to loopback. Host, origin, and browser request checks restrict access, and all APIs except health require a per-run bearer token. Source runs obtain it through a private local access file; the desktop app passes it to its own page. Tokens are removed from the visible URL and are not used as API query parameters.
 
 Desktop pages retain sandboxing and context isolation with Node integration disabled. The renderer receives no filesystem or updater IPC access. Local fonts avoid remote font requests. On macOS/Linux, private storage uses restricted file modes; Windows applies a user-specific DACL and stops startup if that protection cannot be applied.

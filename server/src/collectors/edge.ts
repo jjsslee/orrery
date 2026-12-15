@@ -190,7 +190,8 @@ async function apiGatewayV1(ctx: CollectorContext, nodes: ResourceNode[], edges:
         wafStages,
         props: {
           유형: 'REST',
-          엔드포인트: `${id}.execute-api.${ctx.region}.amazonaws.com`,
+          엔드포인트: `${id}.execute-api.${ctx.region}.${ctx.region.startsWith('cn-') ? 'amazonaws.com.cn' : 'amazonaws.com'}`,
+          '기본 엔드포인트 사용': !api.disableExecuteApiEndpoint,
           생성일: iso(api.createdDate),
           스테이지: (stages?.item ?? []).map((s) => s.stageName).filter(Boolean).join(', ') || null,
           '엔드포인트 유형': (api.endpointConfiguration?.types ?? []).join(', ') || null,

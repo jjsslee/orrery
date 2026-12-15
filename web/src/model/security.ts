@@ -11,6 +11,35 @@ export interface SecurityRow {
   reason: string;
   stage?: string;
   policies?: ResourceNode[];
+  endpoints?: string[];
+}
+
+// Only link AWS service addresses from the corresponding resource, never a
+// display name, tag, arbitrary origin, or guessed API route.
+function endpoints(node: ResourceNode, stage?: string): string[] {
+  const { props: p, type, nativeId, region } = node;
+  const value = type === 'cloudfront' ? p['도메인'] : type === 'load-balancer' ? p.DNS : p['엔드포인트'];
+  if (typeof value !== 'string' || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(value)) return [];
+  const host = value.toLowerCase();
+  const suffix = region.startsWith('cn-') ? 'amazonaws.com.cn' : 'amazonaws.com';
+  switch (type) {
+    case 'api-gateway':
+      if (!stage || !/^[a-zA-Z0-9_-]{1,128}$/.test(stage) || p['기본 엔드포인트 사용'] === false) return [];
+      return host === `${nativeId}.execute-api.${region}.${suffix}` ? [`https://${host}/${stage}`] : [];
+    case 'cloudfront':
+      return /^[a-z0-9-]+\.cloudfront\.(net|cn)$/.test(host) ? [`https://${host}/`] : [];
+    case 'appsync-api':
+      return host.endsWith(`.appsync-api.${region}.${suffix}`) ? [`https://${host}/graphql`] : [];
+    case 'load-balancer': {
+      if (!host.endsWith(`.${region}.elb.${suffix}`) && !host.endsWith(`.elb.${region}.${suffix}`)) return [];
+      const urls: string[] = [];
+      for (const [,protocol,port] of String(p['리스너']).matchAll(/\b(HTTPS?):(\d+)\b/g)) {
+        if (Number(port) > 0 && Number(port) <= 65535) urls.push(new URL(`${protocol}://${host}:${port}`).href);
+      }
+      return urls;
+    }
+    default: return [];
+  }
 }
 
 const checkTypes = new Set<ResourceType>(['waf-acl','security-group','acm-certificate','iam-role','kms-key',
@@ -48,7 +77,8 @@ export function securityRows(graph: ResourceGraph, onlyId?: string): SecurityRow
     const entry = (eligible: boolean | null, connected: boolean | null, reason: string, stage?: string, acls = attached) => {
       const origin = upstream.get(node.id)?.find(o => !o.stage || o.stage === stage);
       const record = (state: SecurityState, summary: string, why: string) =>
-        rows.push({node, group:'WAF 연결', state, summary, reason:why, stage, policies:acls});
+        rows.push({node, group:'WAF 연결', state, summary, reason:why, stage, policies:acls,
+          endpoints: eligible ? endpoints(node,stage) : []});
       if (connected) {
         record('observed', uiText('WAF 연결'), acls.map(a => a.name).join(', ') || uiText('연결 확인 · Web ACL 상세 미수집'));
       } else if (eligible === false) {

@@ -6,6 +6,7 @@ import { securityGroups, securityRows, type SecurityRow, type SecurityState } fr
 import { useStore } from '../model/store';
 import { TYPE_META } from '../model/types';
 import { TypeBadge } from '../components/TypeIcon';
+import { EndpointLinks } from '../components/EndpointLinks';
 import { fmtDateTime } from '../components/format';
 
 const states = ['gap','review','unknown','observed'] as const;
@@ -36,7 +37,7 @@ export function Security({ graph, openPolicy }: {graph:ResourceGraph; openPolicy
   const q = query.trim().toLowerCase();
   const matched = rows.filter(row => (!group || row.group === group) && (!q ||
     [label(row),row.node.nativeId,uiText(TYPE_META[row.node.type].label),uiText(row.group),row.summary,row.reason,
-      ...(row.node.wafRules?.map(ruleText) ?? []), ...(row.policies?.map(a => a.name) ?? [])].join(' ').toLowerCase().includes(q)));
+      ...(row.endpoints ?? []), ...(row.node.wafRules?.map(ruleText) ?? []), ...(row.policies?.map(a => a.name) ?? [])].join(' ').toLowerCase().includes(q)));
   const results = state ? matched.filter(r => r.state === state) : matched;
   const failed = graph.reports.filter(r => !r.ok && ['waf','waf-edge','edge','appsync','security','ec2','elb','s3','efs','rds','certificates','certificates-edge'].includes(r.collector));
   const open = (row:SecurityRow) => row.node.type === 'waf-acl' ? openPolicy(row.node.id) : select(row.node.id);
@@ -89,7 +90,7 @@ export function Security({ graph, openPolicy }: {graph:ResourceGraph; openPolicy
             if (state==='gap' && g!=='WAF 연결' && g!=='데이터') setState(undefined);
           }}>{uiText(g)}</button>)}
         </div>
-        <label className="search"><Search size={15}/><input type="search" value={query} placeholder={uiText('자원·정책·설정 검색')} aria-label={uiText('자원·정책·설정 검색')} onChange={e => setQuery(e.target.value)}/></label>
+        <label className="search"><Search size={15}/><input type="search" value={query} placeholder={uiText('자원·정책·주소 검색')} aria-label={uiText('자원·정책·주소 검색')} onChange={e => setQuery(e.target.value)}/></label>
       </header>
       <div className="sec-filter sec-results" role="group" aria-label={uiText('확인 결과')}>
         <button type="button" aria-pressed={!state} onClick={() => setState(undefined)}>{uiText('전체 결과')} {matched.length}</button>
@@ -97,6 +98,7 @@ export function Security({ graph, openPolicy }: {graph:ResourceGraph; openPolicy
           <State state={s}/> {matched.filter(r=>r.state===s).length}</button>)}
       </div>
       <p className="sec-help"><Info size={14}/>{uiText('활성 CloudFront와 공개형 ALB·REST 스테이지·GraphQL의 WAF, S3 버킷 차단, RDS·EBS·EFS 저장 암호화를 점검합니다. 후보는 정책 위반이나 실제 노출을 의미하지 않습니다.')}</p>
+      {results.some(row=>row.endpoints?.length) && <p className="sec-help"><Info size={14}/>{uiText('주소를 누르면 브라우저에서 열립니다. REST API는 스테이지까지 포함합니다. 경로·GET 메서드·인증 설정에 따라 WAF가 없어도 403이 나올 수 있습니다.')}</p>}
       <div className="sec-table">
         <div className="sec-line sec-columns"><span>{uiText('자원')}</span><span>{uiText('주요 설정')}</span><span>{uiText('판단 근거')}</span><span>{uiText('확인 결과')}</span></div>
         {results.map(row => <div key={key(row)} className={`sec-line ${selected===row.node.id?'picked':''}`}>
@@ -105,7 +107,7 @@ export function Security({ graph, openPolicy }: {graph:ResourceGraph; openPolicy
             {row.node.type === 'waf-acl' && <button className="link-btn" type="button" onClick={()=>open(row)}>{uiText('WAF 정책 보기')}</button>}
             {row.policies?.map(acl => <button className="link-btn" key={acl.id} type="button" onClick={() => openPolicy(acl.id)}>{uiText('WAF 정책 보기')} · {acl.name}</button>)}
           </div>
-          <span className="sec-reason">{row.reason}</span>
+          <div className="sec-reason">{row.reason}<EndpointLinks row={row}/></div>
           <State state={row.state}/>
           <button className="icon-btn" type="button" title={uiText('지도에서 보기')} aria-label={uiText`${label(row)} 지도에서 보기`} onClick={()=>locate(row.node.id)}><LocateFixed size={16}/></button>
         </div>)}
