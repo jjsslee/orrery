@@ -7,7 +7,7 @@ export function tourSteps(view: ViewMode, hasCleanup = true): TourStep[] {
   const search = {
     target: '.rail .search',
     title: uiText('원하는 자원 찾기'),
-    body: uiText('검색창에 이름이나 ID를 입력하세요. 유형·상태·태그 필터로 범위를 좁힐 수 있습니다. 검색창이 안 보이면 상단 필터를 여세요.'),
+    body: uiText('이름이나 ID로 찾고 망 구분과 외부 접근 경로를 함께 선택하세요. 유형·상태·태그로도 좁힐 수 있습니다. 검색창이 안 보이면 상단 필터를 여세요.'),
   };
   switch (view) {
     case 'topology': return [

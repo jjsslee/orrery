@@ -208,6 +208,8 @@ async function run(ctx: CollectorContext) {
         '배치 근거': vpcId ? (net ? '서비스 설정 서브넷' : '실행 태스크의 EC2 호스트') : vpcs.size > 1 ? '여러 VPC에 걸친 실행 위치' : '위치 미확인 · 실행 태스크 없음 또는 조회 불완전',
         '확인된 VPC': [...vpcs].join(', ') || null,
         '설정 서브넷': net?.subnets?.join(', ') || null,
+        _assignPublicIp: net?.assignPublicIp === 'ENABLED',
+        _hostCount: placement?.hosts.size ?? null,
         '대기 작업': s.pendingCount ?? 0,
         '태스크 CPU/메모리': td?.cpu || td?.memory ? `${td?.cpu ?? '-'} / ${td?.memory ?? '-'}` : null,
         컨테이너: containers.map((c) => c.name).filter(Boolean).join(', ') || null,

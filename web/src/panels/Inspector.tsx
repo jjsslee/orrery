@@ -5,6 +5,7 @@ import type { EdgeKind, ResourceNode, ResourceEdge } from '@orrery/shared';
 import { MONITORING_RESOURCE_TYPES, STATUS_LABEL } from '@orrery/shared';
 import { useStore } from '../model/store';
 import { SecurityEvidence } from '../components/SecurityEvidence';
+import { ACCESS_LABEL, ZONE_LABEL, networkIndex } from '../model/network';
 import { securityRows } from '../model/security';
 import { useMonitoring } from '../model/monitoring';
 import { EDGE_KIND_LABEL, TYPE_META } from '../model/types';
@@ -44,7 +45,8 @@ export function Inspector({ openPolicy }: { openPolicy: (id: string) => void }) 
   const parent = node?.parentId ? byId.get(node.parentId) : undefined;
   const children = useMemo(() => (node ? (graph?.nodes.filter((n) => n.parentId === node.id) ?? []) : []), [graph, node]);
 
-  if (!node) return null;
+  if (!node || !graph) return null;
+  const network = networkIndex(graph).get(node.id)!;
   const meta = TYPE_META[node.type];
   const monitoringType = MONITORING_RESOURCE_TYPES.find(([type]) => type === node.type)?.[0];
   const openMonitoring = () => {
@@ -91,6 +93,15 @@ export function Inspector({ openPolicy }: { openPolicy: (id: string) => void }) 
         </button>
 
         {copyResult?.id === node.id && <div role="status" className="muted">{copyResult.state === 'copied' ? uiText('복사했습니다.') : uiText('복사하지 못했습니다. 클립보드 권한을 확인하거나 다시 시도해 주세요.')}</div>}
+
+        <section className="insp-section insp-network">
+          <h3>{uiText('망 구분')} · {uiText(ZONE_LABEL[network.zone])}</h3>
+          <p>{uiText(network.zoneReason)}</p>
+          <h3>{uiText('외부 접근 경로')} · {uiText(ACCESS_LABEL[network.access])}</h3>
+          {network.access !== 'indirect' && <p>{uiText(network.accessReason)}</p>}
+          {network.path && <p className="insp-network-path">{network.path.join(' → ')}</p>}
+          {network.access !== 'na' && <small>{uiText('구성 기준입니다. 실제 접속 허용 여부는 확인하지 않습니다.')}</small>}
+        </section>
 
         {checks.length > 0 && <section className="insp-section insp-security">
           <h3>{uiText('보안 현황')}</h3>

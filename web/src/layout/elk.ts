@@ -1,6 +1,6 @@
 import ELK, { type ElkNode, type ElkExtendedEdge, type LayoutOptions } from 'elkjs/lib/elk-api';
 import ElkWorker from 'elkjs/lib/elk-worker.min.js?worker';
-import type { Scene, SceneNode } from './scene';
+import { NODE_W, type Scene, type SceneNode } from './scene';
 
 let elk: InstanceType<typeof ELK> | undefined;
 
@@ -52,6 +52,9 @@ export async function layoutScene(scene: Scene): Promise<Map<string, Placement>>
     const connected = new Set(edges.flat());
     const toElk = (n: SceneNode): ElkNode => {
       if (n.kind !== 'plate') return { id: n.id, width: n.width, height: n.height };
+      // A network filter can match a VPC or subnet without any of its children.
+      // ELK would otherwise collapse the remaining header to a zero-size leaf.
+      if (!kids.has(n.id)) return { id: n.id, width: NODE_W + 40, height: 42 };
       const inner = build(n.id);
       const isSubnet = n.node?.type === 'subnet';
       return {

@@ -65,3 +65,22 @@ test('a tag hit and its neighbour are distinct and a mismatched neighbour cannot
   assert.equal(scene(nodes,edges,{query:'OnlyInTags',statusFilter:'warning'}).visible,0);
   assert.equal(scene(nodes,edges,{query:'q',tagFilters:[{key:'Team'}],tagNeighbors:true}).visible,0);
 });
+
+test('network filtering keeps only matching workloads, with original parent evidence, when types are hidden', () => {
+  const nodes = [node('vpc','demo'),node('subnet','a',{parentId:'vpc:demo',props:{퍼블릭:false}}),
+    node('subnet','b',{parentId:'vpc:demo',props:{퍼블릭:true}}),
+    ...Array.from({length:8}, (_,i) => node('rds-instance','db-'+i,{
+      parentId:'subnet:a',props:{'퍼블릭 접근':false},tags:{Env:'demo'},
+    })),node('rds-instance','other',{parentId:'subnet:b',props:{'퍼블릭 접근':false}})];
+  const options: Partial<SceneInput> = {hiddenTypes:new Set(['subnet','vpc']), networkFilter:{zone:'internal',access:'private'},
+    tagFilters:[{key:'Env',value:'demo'}],query:'db-',statusFilter:'healthy'};
+  const result = scene(nodes, [], options);
+  assert.equal(result.nodes.filter(n => n.kind==='resource').length,8);
+  assert.equal(result.directMatches,8);
+  assert.equal(result.nodes.find(n=>n.id==='vpc:demo')?.network?.zone,'mixed');
+  assert.equal(result.nodes.find(n=>n.id==='subnet:a')?.network?.zone,'internal');
+  assert.equal(result.nodes.find(n=>n.id==='rds-instance:db-0')?.network?.access,'private');
+  assert.equal(scene(nodes, [], {...options,networkFilter:{zone:'external',access:'private'}}).visible,0);
+  const external = node('rds-instance','db-other',{parentId:'subnet:b',props:{'퍼블릭 접근':false},tags:{Env:'demo'}});
+  assert.equal(scene([...nodes, external], [], options).directMatches,8);
+});

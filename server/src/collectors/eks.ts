@@ -56,6 +56,7 @@ async function run(ctx: CollectorContext) {
           '노드 수': groups.length ? `${desired} (${min}~${max})` : null,
           '인스턴스 유형': [...new Set(groups.flatMap((g) => g.instanceTypes ?? []))].join(', ') || null,
           서브넷: vpc?.subnetIds?.length ?? 0,
+          '설정 서브넷': vpc?.subnetIds?.join(', ') || null,
           '퍼블릭 엔드포인트': vpc?.endpointPublicAccess ?? null,
           '인증 모드': c.accessConfig?.authenticationMode ?? null,
           생성: iso(c.createdAt),

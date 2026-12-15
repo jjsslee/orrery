@@ -21,7 +21,7 @@ import { edge, nameFromTags, nid, statusFromState, tagsToRecord } from './ids.ts
 
 interface SubnetRouting {
   routeTableId?: string;
-  public: boolean;
+  internetRoutes?: ResourceNode['internetRoutes'];
   routes: Array<{ target: string; destination: string; state?: string }>;
 }
 
@@ -31,9 +31,13 @@ function classifyRoutes(subnetId: string, vpcId: string, tables: RouteTable[], c
   const main = complete ? tables.find((t) => t.VpcId === vpcId && t.Associations?.some((a) => a.Main)) : undefined;
   const table = explicit ?? main;
   const routes = table?.Routes ?? [];
+  const active = routes.filter(r => r.GatewayId?.startsWith('igw-') && r.State === 'active');
   return {
     routeTableId: table?.RouteTableId,
-    public: routes.some((r) => r.GatewayId?.startsWith('igw-') && r.State === 'active' && (r.DestinationCidrBlock === '0.0.0.0/0' || r.DestinationIpv6CidrBlock === '::/0')),
+    internetRoutes: table?.RouteTableId && table.Routes?.length ? {
+      ipv4: active.some(r => Boolean(r.DestinationCidrBlock)),
+      ipv6: active.some(r => Boolean(r.DestinationIpv6CidrBlock)),
+    } : undefined,
     routes: routes.flatMap((r) => {
       const target = r.NatGatewayId ? nid('nat-gateway', r.NatGatewayId) : r.TransitGatewayId ? nid('transit-gateway', r.TransitGatewayId) : r.GatewayId?.startsWith('igw-') ? nid('internet-gateway', r.GatewayId) : r.GatewayId?.startsWith('vpce-') ? nid('vpc-endpoint', r.GatewayId) : undefined;
       return target ? [{ target, destination: r.DestinationCidrBlock ?? r.DestinationIpv6CidrBlock ?? r.DestinationPrefixListId ?? '목적지 미확인', state: r.State }] : [];
@@ -86,6 +90,9 @@ async function run(ctx: CollectorContext) {
     if (!s.SubnetId || !s.VpcId) continue;
     const tags = tagsToRecord(s.Tags);
     const routing = classifyRoutes(s.SubnetId, s.VpcId, routeTables, routesComplete);
+    const { internetRoutes } = routing;
+    const ipv6Blocks = s.Ipv6CidrBlockAssociationSet?.filter(b => b.Ipv6CidrBlockState?.State === 'associated');
+    const isPublic = internetRoutes ? internetRoutes.ipv4 || internetRoutes.ipv6 : null;
     nodes.push({
       id: nid('subnet', s.SubnetId),
       type: 'subnet',
@@ -96,12 +103,14 @@ async function run(ctx: CollectorContext) {
       parentId: nid('vpc', s.VpcId),
       az: s.AvailabilityZone,
       status: statusFromState(s.State),
-      statusLabel: !routing.routeTableId ? '라우팅 미확인' : routing.public ? '퍼블릭' : '프라이빗',
+      statusLabel: isPublic == null ? '라우팅 미확인' : isPublic ? '퍼블릭' : '프라이빗',
+      internetRoutes,
       props: {
         CIDR: s.CidrBlock ?? null,
         가용영역: s.AvailabilityZone ?? null,
         '남은 IP': s.AvailableIpAddressCount ?? null,
-        퍼블릭: routing.routeTableId ? routing.public : null,
+        퍼블릭: isPublic,
+        _publicIpv6: ipv6Blocks?.length ? ipv6Blocks.every(b => b.Ipv6AddressAttribute === 'public') : null,
         '퍼블릭 IP 자동 할당': Boolean(s.MapPublicIpOnLaunch),
         '라우트 테이블': routing.routeTableId ?? null,
       },

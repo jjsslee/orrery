@@ -218,11 +218,13 @@ function connected(t: import('node:test').TestContext) {
 
 test('a background graph account switch never combines the new graph with old identity, metrics or selection', async t => {
   const s = connected(t);
+  useStore.setState({ networkFilter: { zone:'internal' } });
   api.streamGraph = async () => graph('two');
   api.identity = async () => session('two');
   await s.load(true, { silent: true });
   const result = useStore.getState();
   assert.equal(result.identity?.account, 'two');
+  assert.equal(result.networkFilter, undefined);
   assert.equal(result.graph?.account, 'two');
   assert.equal(result.metrics, undefined);
   assert.equal(result.selectedId, undefined);
@@ -407,4 +409,17 @@ test('graph metrics use the displayed revision and retain the last full success 
     await useStore.getState().setRegion('');
     assert.equal(useStore.getState().metricsSucceededAt,undefined);
   } finally { api.metrics = original; }
+});
+
+test('network filters clear stale selection, combine independently and reset on demand', () => {
+  const store = useStore.getState();
+  store.select('previous');
+  store.setNetworkFilter({zone:'external', access:'indirect'});
+  assert.equal(useStore.getState().selectedId, undefined);
+  assert.deepEqual(useStore.getState().networkFilter, {zone:'external', access:'indirect'});
+  store.setNetworkFilter({});
+  assert.equal(useStore.getState().networkFilter, undefined);
+  store.setNetworkFilter({access:'private'});
+  store.resetFilters();
+  assert.equal(useStore.getState().networkFilter, undefined);
 });

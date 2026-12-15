@@ -141,6 +141,8 @@ export interface ResourceNode {
   az?: string;
   /** Free-form, display-oriented properties (already formatted strings/numbers) */
   props: Record<string, string | number | boolean | null>;
+  /** Active routes to an Internet Gateway, including narrower CIDRs. Missing on older or incomplete subnet snapshots. */
+  internetRoutes?: { ipv4: boolean; ipv6: boolean };
   tags?: Record<string, string>;
   /** Unique IAM Allow principals. Legacy trust summaries can omit accounts or truncate the list. */
   trustPrincipals?: string[];

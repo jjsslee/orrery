@@ -9,6 +9,8 @@ import { StatusDot } from '../components/StatusDot';
 import { fmtNumber, fmtProp, fmtRelative } from '../components/format';
 import { ChevronDown, LocateFixed } from 'lucide-react';
 import { matchesResource } from '../model/resourceSearch';
+import { matchesNetwork, networkIndex } from '../model/network';
+import { NetworkBadges } from '../components/NetworkBadges';
 
 const PAGE = 24;
 
@@ -48,6 +50,8 @@ export function TypeView() {
   const failed = useStore(s => !!s.metricsError);
   const metrics = useStore((s) => s.metrics);
   const query = useStore((s) => s.query);
+  const networkFilter = useStore((s) => s.networkFilter);
+  const network = graph && networkIndex(graph);
   const statusFilter = useStore((s) => s.statusFilter);
   const categories = useStore((s) => s.categories);
   const hiddenTypes = useStore((s) => s.hiddenTypes);
@@ -63,6 +67,7 @@ export function TypeView() {
     const byType = new Map<ResourceType, ResourceNode[]>();
     for (const n of graph?.nodes ?? []) {
       if (!categories[n.category] || hiddenTypes.has(n.type)) continue;
+      if (networkFilter && !matchesNetwork(network!.get(n.id)!, networkFilter)) continue;
       if (!matchesResource(n, q, tagFilters, statusFilter)) continue;
       const list = byType.get(n.type) ?? [];
       list.push(n);
@@ -77,7 +82,7 @@ export function TypeView() {
       });
     }
     return byType;
-  }, [graph, categories, hiddenTypes, tagFilters, q, sortBy, metrics, statusFilter]);
+  }, [graph, categories, hiddenTypes, tagFilters, q, sortBy, metrics, statusFilter, network, networkFilter]);
 
   const { degree, links } = useMemo(() => {
     const degree = new Map<string, number>();
@@ -99,7 +104,7 @@ export function TypeView() {
   return (
     <div className="typeview">
       <div className="tv-summary">
-        <div className="tile"><div className="tile-value">{total.toLocaleString(locale())}</div><div className="tile-label">{q || tagFilters.length || statusFilter ? uiText("직접 일치") : uiText("자원")}</div></div>
+        <div className="tile"><div className="tile-value">{total.toLocaleString(locale())}</div><div className="tile-label">{q || tagFilters.length || statusFilter || networkFilter ? uiText("직접 일치") : uiText("자원")}</div></div>
         <div className="tile"><div className="tile-value">{links.toLocaleString(locale())}</div><div className="tile-label">{uiText("결과 내 관계")}</div></div>
         <div className="tile st-critical"><div className="tile-value">{statusTotals.critical}</div><div className="tile-label">{uiText("위험")}</div></div>
         <div className="tile st-warning"><div className="tile-value">{statusTotals.warning}</div><div className="tile-label">{uiText("주의")}</div></div>
@@ -151,6 +156,7 @@ export function TypeView() {
                               <button type="button" className="tv-locate" title={uiText("지도에서 보기")} aria-label={uiText`${n.name} 지도에서 보기`} onClick={(e) => { e.stopPropagation(); locate(n.id); }}>
                                 <LocateFixed size={13} />
                               </button>
+                              <NetworkBadges info={network!.get(n.id)!}/>
                             </td>
                             <td className="mono tv-id" title={n.arn ?? n.nativeId}>{n.nativeId.length > 36 ? `…${n.nativeId.slice(-34)}` : n.nativeId}</td>
                             <td><StatusDot status={n.status} showLabel label={n.statusLabel ?? undefined} /></td>

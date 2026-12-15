@@ -9,7 +9,7 @@ const priority = (n:ResourceNode) => {
 };
 
 export function pathIndex(input: SceneInput) {
-  const { byId, visible, edges, matched, ghosts, hiddenMatches } = filterGraph(input);
+  const { byId, visible, edges, matched, ghosts, hiddenMatches, network } = filterGraph(input);
   const next = new Map<string,ResourceEdge[]>();
   const previous = new Map<string,Set<string>>();
   const seen = new Set<string>();
@@ -31,11 +31,12 @@ export function pathIndex(input: SceneInput) {
     outgoing.sort((a,b) => Number(a.props?.priority ?? 0) - Number(b.props?.priority ?? 0)
       || priority(byId.get(a.target)!) - priority(byId.get(b.target)!) || a.target.localeCompare(b.target));
   }
-  const choices = [...visible].map(id => byId.get(id)!).filter(n => !ghosts.has(n.id))
+  const choices = [...visible].map(id => byId.get(id)!).filter(n => !ghosts.has(n.id) &&
+    (!input.networkFilter || matched.has(n.id) || n.id === input.selectedId))
     .sort((a,b) => Number(matched.has(b.id)) - Number(matched.has(a.id))
       || Number(next.has(b.id)) - Number(next.has(a.id)) || priority(a) - priority(b)
       || Number(!!TYPE_META[a.type].plate) - Number(!!TYPE_META[b.type].plate) || a.name.localeCompare(b.name));
-  return { byId, next, previous, choices, matched, hiddenMatches, ghosts };
+  return { byId, next, previous, choices, matched, hiddenMatches, ghosts, network };
 }
 export type PathIndex = ReturnType<typeof pathIndex>;
 export interface PathPoint {

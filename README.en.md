@@ -56,22 +56,39 @@ The Windows build has no publisher signature, so SmartScreen may warn you on fir
 
 1. **Have an AWS profile ready.** Use an existing local profile with the read permissions you intend to grant. For IAM Identity Center/SSO, set up and sign in through [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html). Console sign-in profiles created with `aws login` also work.
 2. **Open Orrery and choose a profile and region.** If there are no profiles, the app guides you through setup. SSO profiles can sign in using **브라우저에서 로그인** (“Sign in in browser”).
-3. **Find a resource.** Search by name, narrow by type/status/tag, then select a node to inspect its details and connections.
+3. **Find a resource.** Search by name, filter by type, status, tag, network zone or external access, then select a node to inspect its details and connections.
 4. **Follow the question.** Use **모니터링** (“Monitoring”) to select resources, compare supported metrics, and inspect their mapped alarms.
 
 A tour opens once on your first connected screen. Choose **Skip all tours** or press Esc to close it. Select **Tour** (the question mark at the top) on any tab to see its walkthrough.
 
-Topology starts in **Paths**. Switch to **Isometric** for placement along the same path or **Full map** for the original relationship view. Drag to pan and use the mouse wheel or trackpad to zoom. Choose **Fit all** to see the whole path or **Return to start** to go back to the first resource. In **Full map**, focus a node and press Enter or Space to open its details. Press Esc to return.
-
-**Topology** and **Resources** search the same names, IDs, ARNs, properties and tags. **Query all metrics** covers all supported resources in the current configuration, regardless of filters. Review the resource and metric counts next to the button before starting. CloudWatch charges may apply.
-
-In **Security**, select **Potential gap** under **WAF associations** to see entry points that may need a Web ACL. In **Security settings**, search by domain and click a URL to open it in your browser. REST API URLs include the deployment stage. Click **Show on map** at the end of a row to locate the resource. Choose **WAF policy** to inspect and search rules. Incomplete reads are marked separately.
-
-**Data** shows how many attached disks are unencrypted, followed by each volume’s name, size, device and ID when available. If an older snapshot has only IDs, collect the configuration again to refresh the details.
-
-In **IAM · KMS**, role trust policies show full principal ARNs, a total count, and the first two entries. Expand the list to see the rest. Choose **Rediscover** if the cached snapshot contains only an older summary.
-
 No Orrery account or hosted backend is required. AWS credentials are resolved on your computer and used to authenticate directly to AWS. Resource metadata and settings are cached locally; see [security and privacy](docs/security.md).
+
+## Find internal resources behind public entry points
+
+In the **Topology** sidebar, set **Network zone** to **Internal** and **External access** to **Indirect**. Select a matching resource to see the evidence and an example path in the inspector.
+
+![Isometric view of a sample CloudFront distribution, internet-facing load balancer, internal ECS service and RDS database](docs/images/network-path.en.png)
+
+*In this example, a load balancer forwards requests to an ECS service through a target group. The dashed configuration reference to RDS does not extend the external request path.*
+
+| Filter | How to read it |
+|---|---|
+| Network zone | Internal, External or Mixed, based on subnet routes to an internet gateway or service endpoint settings. |
+| External access | Direct, Indirect, Direct + indirect, or Private only for an explicitly private endpoint. |
+| Unconfirmed and N/A | Unconfirmed means there is insufficient evidence. N/A means the classification does not apply. |
+
+**The badges describe configuration. They cannot verify actual reachability.** Combine both filters in Paths, Isometric, Full map and Resources. After upgrading, choose **Rediscover** to refresh IP family routes and configured subnets. No additional AWS permissions are required. [Classification details in Korean](docs/usage.ko.md#망-구분과-외부-접근-경로)
+
+## December 15, 2026 updates
+
+- **Topology** starts in **Paths**. Pick a starting resource and a branch, switch to **Isometric** to see VPC, regional and global placement, or open **Full map**. Drag empty space to pan and use the wheel or pinch to zoom. Choose **Fit all** to see the whole path or **Return to start** to go back to the first resource. In **Full map**, focus a node and press Enter or Space to open its details. Press Esc to return.
+- **Topology** and **Resources** search the same names, IDs, ARNs, properties and tags. **Query all metrics** covers all supported resources in the current configuration, regardless of filters. Review the resource and metric counts next to the button before starting. CloudWatch charges may apply.
+- In **IAM · KMS**, role trust policies show full principal ARNs, a total count, and the first two entries. Expand the list to see the rest. Choose **Rediscover** if the cached snapshot contains only an older summary.
+- **Security** distinguishes potential WAF gaps, items for review and incomplete reads. Search Web ACL rules under **WAF policy**. Review the evidence in **Security settings** or resource details, search by domain, open a URL in the browser or select **Show on map**. REST API links include the deployment stage.
+- **Data** shows the number of unencrypted disks and their volume names, sizes, device names and IDs. Search by name or ID. If an older snapshot only shows IDs, select **Rediscover**.
+- Full configuration scans, including relationship rechecks in Monitoring, now stop at 3,000 SDK commands or 5 minutes, whichever comes first. Partial results remain available with collection warnings.
+- All six tabs offer a guided **Tour** in English and Korean. The main README now opens in Korean and includes separate first-launch instructions for [macOS](#install-on-macos) and [Windows](#install-on-windows).
+- **v0.17.0** adds network zone and external access badges, filter combinations and supporting evidence.
 
 ![Orrery topology view with fictional demonstration resources](docs/images/topology.png)
 
@@ -86,6 +103,7 @@ AWS resources rarely tell the whole story on their own. Orrery brings their plac
 | What you want to know | What Orrery provides |
 |---|---|
 | Where does this resource belong? | A map of VPCs, subnets, regional services, and their relationships |
+| Which internal resources have public entry points upstream? | Network zone and external access badges, filters and an example path |
 | What is connected to it? | Upstream/downstream links, configuration references, tags, and resource details |
 | Which security settings might be missing? | WAF associations and policies, potential gaps with evidence, items for review, and unknowns |
 | What changed or needs attention? | Observed state, mapped alarms, and configuration relationship history |
@@ -121,7 +139,7 @@ If the new app does not start successfully, Orrery attempts to restore the previ
 - Live refresh skips manual scans in progress. History distinguishes failed lookups from relationship changes and tracks domain changes under the same CloudFront origin ID.
 - Each configuration scan stops at 3,000 SDK commands or 5 minutes, whichever comes first, and shows the results collected so far. The command count excludes internal SDK retries and alarm lookups.
 - Cached infrastructure metadata is stored locally in plaintext. Protect your device and use an appropriately scoped AWS profile.
-- Native Windows update/recovery and real release-to-release upgrades still need real-device validation. See each [release's notes](https://github.com/jjsslee/orrery/releases) for its tested scope.
+- Native Windows update and recovery and Intel Mac replacement and restart still need real-device validation. See each [release's notes](https://github.com/jjsslee/orrery/releases) for its tested scope.
 
 ## Questions or feedback?
 

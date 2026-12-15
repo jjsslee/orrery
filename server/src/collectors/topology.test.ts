@@ -173,3 +173,55 @@ test('denied additional relationship reads remain visible as partial collection'
   assert.equal(r.reports[0].ok, false);
   assert.equal(r.outputs[0].nodes[0].props['등록 대상 조회'], '미확인');
 });
+
+test('subnet routing distinguishes scoped IGW routes, address families, NAT and missing routes', async () => {
+  const tables = [
+    [{ GatewayId: 'igw-one', DestinationCidrBlock: '192.0.2.0/24', State: 'active' }],
+    [{ GatewayId: 'igw-one', DestinationIpv6CidrBlock: '::/0', State: 'active' }],
+    [{ NatGatewayId: 'nat-one', DestinationCidrBlock: '0.0.0.0/0', State: 'active' },
+     { GatewayId: 'igw-one', DestinationCidrBlock: '0.0.0.0/0', State: 'blackhole' }],
+    undefined,
+  ];
+  const r = await run('network', {
+    DescribeSubnetsCommand: { Subnets: tables.map((_, i) => ({ SubnetId: 'subnet-' + i, VpcId: 'vpc-one' })) },
+    DescribeRouteTablesCommand: { RouteTables: tables.map((Routes, i) => ({
+      RouteTableId: 'rtb-' + i, VpcId: 'vpc-one', Associations: [i ? { SubnetId: 'subnet-' + i } : { Main: true }], Routes,
+    })) },
+  });
+  assert.deepEqual(r.outputs[0].nodes.map(n => n.props['퍼블릭']), [true, true, false, null]);
+  assert.deepEqual(r.outputs[0].nodes.map(n => n.internetRoutes), [
+    { ipv4: true, ipv6: false }, { ipv4: false, ipv6: true }, { ipv4: false, ipv6: false }, undefined,
+  ]);
+});
+
+test('network evidence uses existing service responses and keeps ambiguous RDS placement at VPC level', async () => {
+  const r = await run('rds', { DescribeDBInstancesCommand: { DBInstances: [{
+    DBInstanceIdentifier: 'fixture', MultiAZ: true, DBSubnetGroup: { VpcId: 'vpc-one',
+      Subnets: [{ SubnetIdentifier: 'subnet-a' }, { SubnetIdentifier: 'subnet-b' }] },
+  }] } });
+  assert.equal(r.outputs[0].nodes[0].parentId, 'vpc:vpc-one');
+  assert.equal(r.outputs[0].nodes[0].props['설정 서브넷'], 'subnet-a, subnet-b');
+});
+
+test('VPC configuration and endpoint evidence are retained without collecting IPv6 address values', async () => {
+  const network = await run('network', { DescribeSubnetsCommand: { Subnets: ['public','private'].map(scope => ({
+    SubnetId: 'subnet-' + scope, VpcId: 'vpc-demo',
+    Ipv6CidrBlockAssociationSet: [{ Ipv6CidrBlockState: {State:'associated'}, Ipv6AddressAttribute: scope }],
+  })) } });
+  assert.deepEqual(network.outputs[0].nodes.map(n => n.props._publicIpv6), [true, false]);
+  const ec2 = await run('ec2', { DescribeInstancesCommand: { Reservations: [{ Instances: [
+    {InstanceId:'i-test',SubnetId:'subnet-public',Ipv6Address:'2001:db8::1'},
+  ] }] } });
+  assert.equal(ec2.outputs[0].nodes[0].props._ipv6,true);
+  assert.ok(!JSON.stringify(ec2.outputs[0].nodes).includes('2001:db8::1'));
+  const lambda = await run('lambda',{ ListFunctionsCommand:{ Functions:[{
+    FunctionName:'fn',VpcConfig:{VpcId:'vpc-demo',SubnetIds:['subnet-a','subnet-b']},
+  }] } });
+  assert.equal(lambda.outputs[0].nodes[0].props['설정 서브넷'],'subnet-a, subnet-b');
+  const eks = await run('eks',{ ListClustersCommand:{clusters:['demo']},DescribeClusterCommand:{
+    cluster:{name:'demo',resourcesVpcConfig:{vpcId:'vpc-demo',subnetIds:['subnet-a'],endpointPublicAccess:false}},
+  } });
+  assert.equal(eks.outputs[0].nodes[0].props['설정 서브넷'],'subnet-a');
+  const api = await run('edge',{ GetApisCommand:{Items:[{ApiId:'demo',ProtocolType:'HTTP',DisableExecuteApiEndpoint:true}]} });
+  assert.equal(api.outputs[0].nodes[0].props['기본 엔드포인트 사용'],false);
+});

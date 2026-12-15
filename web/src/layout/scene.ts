@@ -4,6 +4,7 @@ import { LIVE_EDGE_KINDS, TYPE_META } from '../model/types';
 import type { Overlays } from '../model/store';
 import { matchesResource } from '../model/resourceSearch';
 import type { TagFilter } from '../model/tags';
+import { matchesNetwork, networkIndex, type NetworkFilter, type NetworkInfo } from '../model/network';
 
 export interface SceneNode {
   id: string;
@@ -11,6 +12,7 @@ export interface SceneNode {
   parentId?: string;
   /** The underlying resource (plates for vpc/subnet, resources) */
   node?: ResourceNode;
+  network?: NetworkInfo;
   /** Regional lane plate */
   lane?: { category: Category; label: string };
   aggregate?: { type: ResourceType; count: number; members: ResourceNode[]; worst: Status; label: string; unlinked: boolean };
@@ -58,6 +60,7 @@ export interface SceneInput {
   hiddenTypes: Set<ResourceType>;
   query: string;
   statusFilter?: Status;
+  networkFilter?: NetworkFilter;
   tagFilters?: TagFilter[];
   tagNeighbors?: boolean;
   /** Drop VPC/subnet plates that end up empty (used while isolating one type) */
@@ -69,9 +72,9 @@ export interface SceneInput {
   traffic?: Record<string, number>;
 }
 
-// Room for a two-line resource name and its secondary type label.
+// Room for a two-line name, type and network badges.
 export const NODE_W = 228;
-export const NODE_H = 66;
+export const NODE_H = 90;
 export const AGG_H = 50;
 const GROUP_THRESHOLD = 6;
 /** Hub-like types are never folded while they have relationships: folding them hides the shape of the system. */
@@ -105,6 +108,7 @@ export function filterGraph(input: SceneInput) {
   const { graph, overlays, selectedId } = input;
   const q = input.query.trim().toLowerCase();
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const network = networkIndex(graph);
 
   // 0. edges with target groups folded unless shown (LB → TG → target becomes LB → target)
   const rawEdges: ResourceEdge[] = [];
@@ -137,13 +141,16 @@ export function filterGraph(input: SceneInput) {
 
   // 1. type/category/overlay visibility
   let visible = new Set<string>();
-  for (const n of graph.nodes) if (typeVisible(n.type, input) || unresolvedGroups.has(n.id)) visible.add(n.id);
+  for (const n of graph.nodes) {
+    if (input.networkFilter && !matchesNetwork(network.get(n.id)!, input.networkFilter)) continue;
+    if (typeVisible(n.type, input) || unresolvedGroups.has(n.id)) visible.add(n.id);
+  }
 
   // Only direct hits satisfy every active filter. Neighbours and parents add context once.
   const matched = new Set<string>();
   let hiddenMatches = 0;
   const tags = input.tagFilters ?? [];
-  if (q || tags.length || input.statusFilter) {
+  if (q || tags.length || input.statusFilter || input.networkFilter) {
     const keep = new Set<string>();
     const addWithAncestors = (id: string) => {
       let cur = byId.get(id);
@@ -152,6 +159,7 @@ export function filterGraph(input: SceneInput) {
     const withNeighbors = !input.statusFilter && (tags.length ? input.tagNeighbors : !!q);
     for (const n of graph.nodes) {
       if (!matchesResource(n, q, tags, input.statusFilter)) continue;
+      if (input.networkFilter && !matchesNetwork(network.get(n.id)!, input.networkFilter)) continue;
       if (!typeVisible(n.type, input)) { hiddenMatches++; continue; }
       matched.add(n.id);
       addWithAncestors(n.id);
@@ -187,12 +195,12 @@ export function filterGraph(input: SceneInput) {
     if (ghosts.has(e.target)) return e.source === selectedId;
     return true;
   });
-  return { byId, visible, edges, ghosts, matched, hiddenMatches };
+  return { byId, visible, edges, ghosts, matched, hiddenMatches, network };
 }
 
 export function buildScene(input: SceneInput): Scene {
   const { graph, overlays, expanded, selectedId } = input;
-  const { byId, visible, edges, ghosts, matched, hiddenMatches } = filterGraph(input);
+  const { byId, visible, edges, ghosts, matched, hiddenMatches, network } = filterGraph(input);
   const connected = new Set<string>();
   for (const e of edges) { connected.add(e.source); connected.add(e.target); }
 
@@ -326,6 +334,8 @@ export function buildScene(input: SceneInput): Scene {
     }
   }
 
+  for (const n of sceneNodes.values()) if (n.node) n.network = network.get(n.id);
+
   // 7. focus dimming
   if (selectedId && (sceneNodes.has(selectedId) || redirect.has(selectedId))) {
     const focusId = redirect.get(selectedId) ?? selectedId;
@@ -346,5 +356,5 @@ export function buildScene(input: SceneInput): Scene {
   const ordered = [...sceneNodes.values()].sort((a, b) => a.depth - b.depth);
   const hidden = graph.nodes.length - visible.size;
   return { nodes: ordered, edges: [...sceneEdges.values()], hidden, visible: visible.size, hiddenMatches,
-    directMatches: input.query.trim() || input.tagFilters?.length || input.statusFilter ? matched.size : undefined };
+    directMatches: input.query.trim() || input.tagFilters?.length || input.statusFilter || input.networkFilter ? matched.size : undefined };
 }

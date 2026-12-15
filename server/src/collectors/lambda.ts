@@ -90,6 +90,7 @@ async function run(ctx: CollectorContext) {
         패키지: f.PackageType ?? 'Zip',
         레이어: f.Layers?.length ?? 0,
         VPC: vpcId ?? null,
+        '설정 서브넷': f.VpcConfig?.SubnetIds?.join(', ') || null,
         '배치 근거': vpcId ? '사용자 VPC 연결 설정 · Lambda 실행 환경의 물리적 위치가 아님' : '사용자 VPC 연결 없음',
         핸들러: f.Handler ?? null,
         '코드 크기': f.CodeSize != null ? fmtBytes(f.CodeSize) : null,

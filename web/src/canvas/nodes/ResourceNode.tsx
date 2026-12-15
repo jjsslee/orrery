@@ -4,8 +4,10 @@ import { Handle, Position, type NodeProps, type Node } from '@xyflow/react';
 import type { ResourceNode as RNode } from '@orrery/shared';
 import { TYPE_META } from '../../model/types';
 import { TypeIcon } from '../../components/TypeIcon';
+import { NetworkBadges } from '../../components/NetworkBadges';
+import type { NetworkInfo } from '../../model/network';
 import { StatusDot } from '../../components/StatusDot';
-export type ResourceNodeData = { node: RNode; dim: boolean; traffic: number; depth: number; index: number; alarms: number; changed?: boolean; ghost?: boolean };
+export type ResourceNodeData = { node: RNode; network: NetworkInfo; dim: boolean; traffic: number; depth: number; index: number; alarms: number; changed?: boolean; ghost?: boolean };
 export type ResourceNodeType = Node<ResourceNodeData, 'resource'>;
 
 function ResourceNodeImpl({ data, selected }: NodeProps<ResourceNodeType>) {
@@ -25,6 +27,7 @@ function ResourceNodeImpl({ data, selected }: NodeProps<ResourceNodeType>) {
         <div className="rnode-heading" title={node.name}>{node.name}</div>
         <div className="rnode-type">{uiText(meta.label ?? '')}</div>
       </div>
+      <NetworkBadges info={data.network}/>
       <div className="rnode-status">
         {data.ghost && <span className="rnode-ghost-tag">{uiText("숨김")}</span>}
         {data.alarms > 0 && <span className="rnode-alarm">{data.alarms}</span>}
