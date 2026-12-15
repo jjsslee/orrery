@@ -34,6 +34,8 @@ export default function App() {
   const setup = useStore((s) => s.setup);
   const idle = useStore((s) => !s.loading.active && !s.loading.error);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const grouped = useStore(s => s.view === 'topology' && s.mapMode === 'space' && !!s.graph);
+  const [groupPanel, setGroupPanel] = useState<HTMLDivElement | null>(null);
   const [policyId, setPolicyId] = useState<string>();
   const policy = policyId ? graph?.nodes.find(n => n.id === policyId && n.type === 'waf-acl') : undefined;
   const hasRail = view === 'topology' || view === 'types';
@@ -113,13 +115,14 @@ export default function App() {
       <TopBar filtersOpen={filtersOpen} onToggleFilters={() => filtersOpen ? closeFilters() : setFiltersOpen(true)} />
       {hasRail && <>
         {filtersOpen && <button type="button" className="rail-backdrop" aria-label={uiText("필터 닫기")} tabIndex={-1} onClick={closeFilters} />}
-        <Rail onClose={closeFilters} />
+        {grouped ? <div ref={setGroupPanel} style={{display:'contents'}}/> : <Rail onClose={closeFilters} />}
       </>}
       <main className="stage" aria-label={view === 'security' ? uiText('보안 현황') : view === 'pipelines' ? 'CodePipeline' : view === 'cleanup' ? uiText('정리 후보') : view === 'monitoring' ? uiText('모니터링') : view === 'topology' ? uiText('토폴로지') : uiText('유형별 보기')}>
         {view === 'pipelines' ? <Pipelines /> : view === 'monitoring' ? <Monitoring /> : <>
         {view === 'security' && graph && <Security graph={graph} openPolicy={setPolicyId} />}
         {view === 'cleanup' && <Cleanup />}
-        {view === 'topology' && graph && <Topology openPolicy={setPolicyId} />}
+        {view === 'topology' && graph && <Topology openPolicy={setPolicyId} groupPanel={groupPanel}
+          openFilters={() => setFiltersOpen(true)} closeFilters={closeFilters} />}
         {view === 'types' && <TypeView />}
         <LoadOverlay />
         {setup === 'needed' && <SetupGuide />}

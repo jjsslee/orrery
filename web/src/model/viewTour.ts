@@ -13,8 +13,8 @@ export function tourSteps(view: ViewMode, hasCleanup = true): TourStep[] {
     case 'topology': return [
       search,
       { target: '.map-modes', title: uiText('지도 보기 방식'),
-        body: uiText('경로 보기에서 시작 자원을 고르세요. 입체 보기에서는 위치를, 전체 지도에서는 더 많은 연결을 볼 수 있습니다.') },
-      { target: '.path-card, .path-empty button, .full-map .canvas-toolbar', title: uiText('연결 따라가기'),
+        body: uiText('경로 보기에서 한 경로를 따라가거나 자원 지도에서 전체 자원을 2D·3D로 살펴보세요. 전체 지도에서는 개별 연결을 볼 수 있습니다.') },
+      { target: '.path-card, .group-node, .path-empty button, .full-map .canvas-toolbar', title: uiText('연결 따라가기'),
         body: uiText('자원을 선택하면 상세 패널이 열립니다. 연결된 자원 이름을 눌러 이동하세요. 선과 색의 의미는 도식 가이드에서 볼 수 있습니다.') },
     ];
     case 'types': return [

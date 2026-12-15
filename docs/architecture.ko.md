@@ -33,7 +33,7 @@ server/   Fastify API
   src/metrics/      CloudWatch GetMetricData 카탈로그와 트래픽 정규화
 web/      React 19 + Vite
   src/layout/       필터·집계·포커스를 적용한 장면(scene) 구성, ELK 레이아웃(워커)
-  src/canvas/       경로·입체 보기(SVG)와 전체 지도(React Flow)
+  src/canvas/       경로 보기, 자원 지도(2D·3D), 전체 지도(React Flow)
   src/views/        유형별 보기
   src/panels/       상단바, 필터 레일, 인스펙터
 desktop/  Electron 메인 프로세스 (서버 실행, 창, 메뉴, 외부 링크)
@@ -51,6 +51,12 @@ scripts/  package.mjs: Windows·macOS 데스크톱 앱 빌드
 ### 색과 글자 규칙
 
 토큰은 `web/src/styles/tokens.css`에 있습니다. 색은 하는 일 하나씩만 맡습니다: 분류색(`--cat-*`)은 자원 유형, 상태색(`--status-*`)은 상태, 금색 펄스(`--pulse`)는 트래픽·활성 태그 필터, 선택·포커스는 중립 잉크(`--select-*`, `--focus`)입니다. 분류색을 UI 강조색으로 쓰지 않으므로 같은 유형은 지도·표·모니터링에서 같은 색 아이콘입니다. 글자는 `--fs-*` 단계를 쓰고 11.5px 아래로 내리지 않으며, 읽는 글자색 `--ink-3`은 다크 패널에서 5:1 이상, 라이트 상태색은 4.3:1 이상을 유지합니다. `--ink-4`는 비활성·구분선 전용입니다.
+
+### 자원 지도
+
+`web/src/model/services.ts`는 현재 `ResourceGraph`의 노드와 연결에서 서비스 후보별 최단 근거를 최대 두 단계까지 찾습니다. 검색이나 그룹 선택 전에 계산하므로 화면에서 후보를 숨겨도 소속 판정은 달라지지 않습니다. 원래 태그와 캐시를 수정하거나 추가 AWS API를 호출하지 않습니다.
+
+`web/src/layout/resourceMap.ts`에서 서비스·VPC·환경·유형별 소속과 그룹 간 연결 수를 계산합니다. `ResourceMap`과 `GroupDrawing`은 2D와 3D에서 같은 좌표와 React Flow 뷰포트를 공유합니다. 입체 모델은 `GroupModel`이 SVG로 그립니다. 개별 자원을 선택하면 기존 상세 패널과 선택 상태를 공유합니다.
 
 ### 망 구분과 외부 접근 경로
 

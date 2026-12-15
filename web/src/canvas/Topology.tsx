@@ -17,7 +17,8 @@ import { CanvasToolbar } from './CanvasToolbar';
 import { HoverCard, type HoverAnchor } from './HoverCard';
 import { CATEGORY_ORDER, TYPE_META } from '../model/types';
 import type { ResourceType } from '@orrery/shared';
-import { Box, Map as MapIcon, Workflow } from 'lucide-react';
+import { ResourceMap, type GroupPanelProps } from './ResourceMap';
+import { Box, Layers, Map as MapIcon, Workflow } from 'lucide-react';
 import { PathMap } from './PathMap';
 import { activateFlowNode } from './nodeKeyboard';
 
@@ -302,19 +303,27 @@ function TopologyInner() {
   );
 }
 
-export function Topology({ openPolicy }: { openPolicy: (id:string) => void }) {
+export function Topology({ openPolicy, ...panel }: GroupPanelProps & { openPolicy: (id:string) => void }) {
   useLanguage();
+  const [isometric, setIsometric] = useState(false);
+  const graph = useStore(s => s.graph)!;
   const mode = useStore(s => s.mapMode);
   const setMode = useStore(s => s.setMapMode);
   const modes = <div className="map-modes" role="group" aria-label={uiText('지도 보기 방식')}>
     <button type="button" aria-pressed={mode==='path'} onClick={()=>setMode('path')}><Workflow size={15}/>{uiText('경로 보기')}</button>
-    <button type="button" aria-pressed={mode==='space'} onClick={()=>setMode('space')}><Box size={15}/>{uiText('입체 보기')}</button>
+    <button type="button" aria-pressed={mode==='space'} onClick={()=>setMode('space')}><Layers size={15}/>{uiText('자원 지도')}</button>
     <button type="button" aria-pressed={mode==='full'} onClick={()=>setMode('full')}><MapIcon size={15}/>{uiText('전체 지도')}</button>
   </div>;
   return <div className="map-workspace">
     {mode === 'full' ? <>
       <div className="path-bar">{modes}</div>
       <div className="full-map"><ReactFlowProvider><TopologyInner /></ReactFlowProvider></div>
-    </> : <PathMap space={mode==='space'} modes={modes} openPolicy={openPolicy}/>}
+    </> : mode === 'space' ? <ResourceMap key={JSON.stringify([graph.source,graph.account,graph.region])}
+      graph={graph} modes={modes} {...panel}/> :
+      <PathMap space={isometric} modes={<>{modes}
+        <button type="button" className="btn path-security" aria-pressed={isometric} onClick={()=>setIsometric(!isometric)}>
+          <Box size={15}/>{uiText('입체 보기')}
+        </button>
+      </>} openPolicy={openPolicy}/>}
   </div>;
 }

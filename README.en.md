@@ -63,6 +63,12 @@ A tour opens once on your first connected screen. Choose **Skip all tours** or p
 
 No Orrery account or hosted backend is required. AWS credentials are resolved on your computer and used to authenticate directly to AWS. Resource metadata and settings are cached locally; see [security and privacy](docs/security.md).
 
+## Explore all resources in 2D and 3D
+
+Open **Resource map** in **Topology** to group all collected resources by service, VPC or environment. Choose a group and a resource type, then select a resource in the left panel to see its direct connections and details. Switching between **2D** and **3D** preserves your selection, pan and zoom.
+
+**Infer services** checks up to two hops for resources without a `Service` tag. It assigns a service only when the supported connections identify a single candidate. Choose **Show evidence** in the left panel to inspect those links. AWS tags stay unchanged.
+
 ## Find internal resources behind public entry points
 
 In the **Topology** sidebar, set **Network zone** to **Internal** and **External access** to **Indirect**. Select a matching resource to see the evidence and an example path in the inspector.
