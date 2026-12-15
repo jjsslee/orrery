@@ -1,4 +1,6 @@
 import { uiText, useLanguage, setLanguage } from '../i18n';
+import { ViewTour } from '../components/ViewTour';
+import { validCleanup } from '../model/cleanup';
 import { TopologyGuide } from '../components/TopologyGuide';
 import { SsoLogin } from './SsoLogin';
 import { Activity, Eye, Moon, Radio, RotateCw, Sun, SlidersHorizontal } from 'lucide-react';
@@ -19,6 +21,9 @@ export function TopBar({ filtersOpen = false, onToggleFilters }: { filtersOpen?:
   const graph = useStore((s) => s.graph);
   const loading = useStore((s) => s.loading);
   const view = useStore((s) => s.view);
+  const setup = useStore((s) => s.setup);
+  const tourReady = setup === 'done' && profile && region && !loading.active && !loading.error &&
+    (view === 'monitoring' || (view === 'pipelines' ? identity : graph));
   const theme = useStore((s) => s.theme);
   const live = useStore((s) => s.live);
   const liveBusy = useStore((s) => s.liveBusy);
@@ -55,6 +60,7 @@ export function TopBar({ filtersOpen = false, onToggleFilters }: { filtersOpen?:
         </label>
 
         {(view === 'topology' || view === 'types') && <button type="button" className="btn filter-toggle" aria-label={uiText("검색·필터")} aria-expanded={filtersOpen} aria-controls="resource-filters" onClick={onToggleFilters}><SlidersHorizontal size={15} aria-hidden /><span>{uiText("필터")}</span></button>}
+        {tourReady && <ViewTour key={view} view={view} hasCleanup={view === 'cleanup' && !!graph && !!validCleanup(graph)} />}
         <TopologyGuide />
         <span className="readonly" title={uiText("서버의 모든 AWS 호출은 Describe/List/Get 계열만 허용하는 가드를 거칩니다")}>
           <Eye size={13} aria-hidden /><span className="readonly-text">{uiText("읽기 전용")}</span>

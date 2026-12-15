@@ -441,11 +441,14 @@
   .topbar-right .topbar-spacer { display: none; }
   .tb-status { display: none; }
 }
-@media (max-width: 600px) {
+@media (max-width: 980px) {
   :root { --topbar-h: 140px; }
   .topbar-main { flex-wrap: wrap; }
   .topbar-center { order: 1; width: 100%; }
-  .topbar-center .seg { flex: 1 0 auto; min-width: 0; padding-inline: 6px; font-size: 11px; }
+  .topbar-center .seg { flex: 1 0 auto; min-width: 0; }
+}
+@media (max-width: 600px) {
+  .topbar-center .seg { padding-inline: 6px; font-size: 11px; }
   .topbar-right .dd { width: 140px !important; }
 }
 

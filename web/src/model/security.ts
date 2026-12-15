@@ -9,12 +9,59 @@ export interface SecurityRow {
   state: SecurityState;
   summary: string;
   reason: string;
+  details?: string[];
   stage?: string;
   policies?: ResourceNode[];
 }
 
 const checkTypes = new Set<ResourceType>(['waf-acl','security-group','acm-certificate','iam-role','kms-key',
   's3-bucket','rds-instance','rds-cluster','efs','ebs-volume','ec2-instance','cloudfront','load-balancer','api-gateway','appsync-api']);
+
+function diskDetails(node: ResourceNode): string[] {
+  if (!node.unencryptedVolumes?.length) {
+    return String(node.props['미암호화 EBS'] || '').split(',').map(id => id.trim()).filter(Boolean);
+  }
+  return node.unencryptedVolumes.map(v => [
+    v.name, v.sizeGiB != null && `${v.sizeGiB} GiB`, v.device, v.id,
+  ].filter(Boolean).join(' · '));
+}
+
+type Setting = ResourceNode['props'][string] | undefined;
+
+function diskReason(encrypted: Setting, count: number) {
+  if (encrypted == null) return uiText('이 EC2에 연결된 디스크(EBS)의 암호화 여부를 모두 확인하지 못했습니다.');
+  if (encrypted) return uiText('이 EC2에 연결된 디스크(EBS)가 모두 암호화되어 있습니다.');
+  if (!count) return uiText('이 EC2에 암호화되지 않은 디스크(EBS)가 연결되어 있습니다.');
+  if (count === 1) return uiText('이 EC2에 연결된 디스크(EBS) 1개가 암호화되지 않았습니다.');
+  return uiText`이 EC2에 연결된 디스크(EBS) ${count}개가 암호화되지 않았습니다.`;
+}
+
+function policyReason(count: number | undefined, action: Setting) {
+  if (count == null) return uiText('정책의 규칙을 확인하지 못했습니다.');
+  if (action === 'BLOCK') return uiText('규칙에서 처리하지 않은 요청은 기본적으로 차단합니다.');
+  if (action !== 'ALLOW') return uiText('규칙에 해당하지 않는 요청의 처리 방식을 확인하지 못했습니다.');
+  return count === 0 ? uiText('규칙이 없고 기본 동작이 허용입니다.') : uiText('규칙에서 처리하지 않은 요청은 기본적으로 허용합니다.');
+}
+
+function keyReason(state: Setting) {
+  switch (state) {
+    case 'Enabled': return uiText('키가 활성화되어 있습니다.');
+    case 'Disabled': return uiText('키가 비활성화되어 있습니다. 이 키를 사용하는 자원을 확인하세요.');
+    case 'PendingDeletion': case 'PendingReplicaDeletion': return uiText('키가 삭제 대기 상태입니다. 연결된 자원을 확인하세요.');
+    case 'unknown': case null: case undefined: case '': return uiText('키의 활성화 여부를 확인하지 못했습니다.');
+    default: return uiText('키가 활성 상태가 아닙니다. KMS에서 현재 상태를 확인하세요.');
+  }
+}
+
+function certificateReason(status: string | undefined, days: number) {
+  if (status === 'REVOKED') return uiText('인증서가 폐기되었습니다.');
+  if (status === 'FAILED') return uiText('인증서 발급에 실패했습니다.');
+  if (status === 'EXPIRED' || days <= 0) return uiText('인증서의 유효 기간이 끝났습니다.');
+  if (days <= 30) return uiText('수집 시점에 만료까지 30일 이하가 남았습니다. 갱신 여부를 확인하세요.');
+  if (!Number.isFinite(days)) return uiText('인증서 만료일을 확인하지 못했습니다.');
+  if (status !== 'ISSUED') return uiText('인증서 발급 완료를 확인하지 못했습니다.');
+  return uiText('발급된 인증서의 만료까지 30일 넘게 남았습니다.');
+}
 
 export function securityRows(graph: ResourceGraph, onlyId?: string): SecurityRow[] {
   const rows: SecurityRow[] = [];
@@ -43,14 +90,14 @@ export function securityRows(graph: ResourceGraph, onlyId?: string): SecurityRow
   for (const node of graph.nodes) {
     if ((onlyId && node.id !== onlyId) || !checkTypes.has(node.type)) continue;
     const p = node.props, attached = policies.get(node.id) ?? [];
-    const add = (group: SecurityRow['group'], state: SecurityState, summary: string, reason: string) =>
-      rows.push({ node, group, state, summary, reason });
+    const add = (group: SecurityRow['group'], state: SecurityState, summary: string, reason: string, details?: string[]) =>
+      rows.push({ node, group, state, summary, reason, details });
     const entry = (eligible: boolean | null, connected: boolean | null, reason: string, stage?: string, acls = attached) => {
       const origin = upstream.get(node.id)?.find(o => !o.stage || o.stage === stage);
       const record = (state: SecurityState, summary: string, why: string) =>
         rows.push({node, group:'WAF 연결', state, summary, reason:why, stage, policies:acls});
       if (connected) {
-        record('observed', uiText('WAF 연결'), acls.map(a => a.name).join(', ') || uiText('연결 확인 · Web ACL 상세 미수집'));
+        record('observed', uiText('WAF 연결'), acls.length ? uiText`연결된 Web ACL은 ${acls.map(a => a.name).join(', ')}입니다.` : uiText('연결 확인 · Web ACL 상세 미수집'));
       } else if (eligible === false) {
         record('observed', uiText('점검 대상 제외'), reason);
       } else if (connected == null || eligible == null) {
@@ -109,14 +156,17 @@ export function securityRows(graph: ResourceGraph, onlyId?: string): SecurityRow
         const emptyAllow = count === 0 && action === 'ALLOW';
         add('WAF 정책', count == null || !action ? 'unknown' : emptyAllow ? 'review' : 'observed',
           count == null ? uiText('규칙 미수집') : uiText`규칙 ${count}개 · 기본 ${action ?? '—'}`,
-          emptyAllow ? uiText('규칙이 없고 기본 동작이 허용입니다.') : String(p['범위'] ?? '—'));
+          policyReason(count, action),
+          p['범위'] ? [uiText`적용 범위 · ${p['범위']}`] : undefined);
         break;
       }
       case 'security-group': {
         const open = p['인터넷 개방'];
         add('보안 그룹', open == null ? 'unknown' : open ? 'review' : 'observed',
           open == null ? uiText('미확인') : open ? uiText('전체 IP 허용') : uiText('전체 IP 허용 없음'),
-          open ? uiText('모든 IPv4 또는 IPv6 주소를 허용하는 인바운드 규칙이 있습니다.') : uiText`인바운드 규칙 ${p['인바운드 규칙 수'] ?? '—'}개`);
+          open == null ? uiText('인바운드 규칙의 허용 범위를 확인하지 못했습니다.') :
+          open ? uiText('모든 IPv4 또는 IPv6 주소를 허용하는 인바운드 규칙이 있습니다.') : uiText('모든 IP에서 들어오는 연결을 허용하는 규칙이 없습니다.'),
+          p['인바운드 규칙 수'] != null && open != null ? [uiText`인바운드 규칙 ${p['인바운드 규칙 수']}개`] : undefined);
         break;
       }
       case 'acm-certificate': {
@@ -127,34 +177,47 @@ export function securityRows(graph: ResourceGraph, onlyId?: string): SecurityRow
         const review = invalid || days <= 30;
         add('ACM 인증서', review ? 'review' : !Number.isFinite(days) || status !== 'ISSUED' ? 'unknown' : 'observed',
           invalid ? status! : !Number.isFinite(days) ? uiText('만료일 미확인') : expiry <= at ? uiText('만료됨') : uiText`만료 ${days}일 전`,
-          p['사용 중'] == null ? uiText('사용 여부 미확인') : p['사용 중'] ? uiText('사용 중') : uiText('사용 중 아님'));
+          certificateReason(status, days),
+          [p['사용 중'] == null ? uiText('사용 여부 미확인') : p['사용 중'] ? uiText('사용 중') : uiText('사용 중 아님')]);
         break;
       }
       case 's3-bucket': {
         const blocked = p['퍼블릭 액세스 차단'];
         add('데이터', blocked == null ? 'unknown' : blocked ? 'observed' : 'gap',
           blocked == null ? uiText('차단 설정 미확인') : blocked ? uiText('퍼블릭 액세스 차단') : uiText('차단 설정 미완료'),
-          blocked === false ? uiText('버킷 차단 옵션 중 하나 이상이 꺼져 있습니다. 실제 공개 여부는 별도 확인이 필요합니다.') : uiText('버킷의 퍼블릭 액세스 차단 옵션 4개 기준'));
+          blocked == null ? uiText('버킷의 공개 차단 옵션을 모두 확인하지 못했습니다.') :
+          blocked === false ? uiText('버킷 차단 옵션 중 하나 이상이 꺼져 있습니다. 실제 공개 여부는 별도 확인이 필요합니다.') : uiText('버킷의 공개 차단 옵션 4개가 모두 켜져 있습니다.'));
         break;
       }
-      case 'rds-instance': case 'rds-cluster': case 'ebs-volume': case 'efs': case 'ec2-instance': {
-        const attachedEbs = node.type === 'ec2-instance';
-        if (attachedEbs && !p['볼륨']) break;
-        const encrypted = p[attachedEbs ? '연결 EBS 암호화' : '암호화'];
+      case 'ec2-instance': {
+        if (!p['볼륨']) break;
+        const encrypted = p['연결 EBS 암호화'];
+        const disks = encrypted === false ? diskDetails(node) : [];
         add('데이터', encrypted == null ? 'unknown' : encrypted ? 'observed' : 'gap',
-          (attachedEbs ? 'EBS · ' : '') + (encrypted == null ? uiText('암호화 미확인') : encrypted ? uiText('암호화 켜짐') : uiText('암호화 꺼짐')),
-          attachedEbs ? String(p['미암호화 EBS'] || uiText('연결 EBS 암호화')) : uiText('저장 데이터 암호화 설정'));
+          'EBS · ' + (encrypted == null ? uiText('암호화 미확인') : encrypted ? uiText('암호화 켜짐') : uiText('암호화 꺼짐')),
+          diskReason(encrypted, disks.length), disks.filter(d => d && d !== '—'));
+        break;
+      }
+      case 'rds-instance': case 'rds-cluster': case 'ebs-volume': case 'efs': {
+        const encrypted = p['암호화'];
+        add('데이터', encrypted == null ? 'unknown' : encrypted ? 'observed' : 'gap',
+          encrypted == null ? uiText('암호화 미확인') : encrypted ? uiText('암호화 켜짐') : uiText('암호화 꺼짐'),
+          encrypted == null ? uiText('저장 데이터의 암호화 여부를 확인하지 못했습니다.') :
+          encrypted ? uiText('저장 데이터 암호화가 켜져 있습니다.') : uiText('저장 데이터 암호화가 꺼져 있습니다.'));
         if (node.type === 'rds-instance' && p['퍼블릭 접근'] === true) {
           add('데이터', 'review', uiText('퍼블릭 접근 켜짐'), uiText('실제 접근 가능 여부는 네트워크 설정을 함께 확인하세요.'));
         }
         break;
       }
       case 'iam-role':
-        add('IAM · KMS', p['신뢰 주체'] ? 'observed' : 'unknown', uiText('신뢰 주체'), String(p['신뢰 주체'] || '—'));
+        add('IAM · KMS', p['신뢰 주체'] ? 'observed' : 'unknown', uiText('신뢰 주체'),
+          p['신뢰 주체'] ? uiText('역할의 신뢰 정책에서 허용 대상으로 지정한 주체입니다.') : uiText('이 역할의 신뢰 주체를 확인하지 못했습니다.'),
+          p['신뢰 주체'] ? [String(p['신뢰 주체'])] : undefined);
         break;
       case 'kms-key':
         add('IAM · KMS', !p['상태'] || p['상태'] === 'unknown' ? 'unknown' : p['상태'] === 'Enabled' ? 'observed' : 'review',
-          String(p['상태'] || '—'), String(p['관리 주체'] ?? '—'));
+          String(p['상태'] || '—'), keyReason(p['상태']),
+          p['관리 주체'] ? [uiText`관리 주체 · ${p['관리 주체']}`] : undefined);
         break;
     }
   }

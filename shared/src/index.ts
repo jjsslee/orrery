@@ -145,6 +145,8 @@ export interface ResourceNode {
   wafRules?: WafRule[];
   /** Only REST API stages, without stage variables or access log settings. */
   wafStages?: Array<{ name: string; webAclArn?: string }>;
+  /** Attached EBS disks with Encrypted=false. Older snapshots only have IDs in props. */
+  unencryptedVolumes?: Array<{ id?: string; name?: string; device?: string; sizeGiB?: number }>;
   /** 0..1 relative throughput derived from metrics; drives motion intensity */
   traffic?: number;
   /** Alarms in ALARM state attached to this node */

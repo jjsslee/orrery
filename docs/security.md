@@ -6,7 +6,7 @@
 
 Orrery resolves AWS credentials from your local configuration and sends authenticated requests directly to AWS. It does not require an Orrery account or upload your resource inventory to an Orrery-hosted backend. Desktop updates contact this repository's public GitHub Releases.
 
-Resource metadata and relationship history are cached locally in plaintext. Display preferences and saved monitoring selections are stored locally. A cache TTL is a reuse policy, not a secure deletion policy. Protect the device and its user account accordingly.
+Resource metadata and relationship history are cached locally in plaintext. For unencrypted EBS disks attached to EC2, the cache includes the volume ID, Name tag, size and attachment device when available. Display preferences, per-tab tour flags and saved monitoring selections are stored locally. A cache TTL is a reuse policy, not a secure deletion policy. Protect the device and its user account accordingly.
 
 ## Read-only boundaries
 

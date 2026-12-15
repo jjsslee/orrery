@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Bell, Copy, Check, Table as TableIcon, LineChart
 import type { EdgeKind, ResourceNode, ResourceEdge } from '@orrery/shared';
 import { MONITORING_RESOURCE_TYPES, STATUS_LABEL } from '@orrery/shared';
 import { useStore } from '../model/store';
+import { SecurityEvidence } from '../components/SecurityEvidence';
 import { securityRows } from '../model/security';
 import { useMonitoring } from '../model/monitoring';
 import { EDGE_KIND_LABEL, TYPE_META } from '../model/types';
@@ -95,7 +96,7 @@ export function Inspector({ openPolicy }: { openPolicy: (id: string) => void }) 
           <h3>{uiText('보안 현황')}</h3>
           {checks.map(row => <div className={row.state} key={[row.stage,row.summary].join('|')}>
             <b>{row.stage && row.stage+' · '}{row.summary}</b>
-            <div>{row.reason}</div>
+            <SecurityEvidence row={row}/>
           </div>)}
         </section>}
         {node.type === 'waf-acl' && <button type="button" className="btn" onClick={() => openPolicy(node.id)}>{uiText('WAF 정책 보기')}</button>}

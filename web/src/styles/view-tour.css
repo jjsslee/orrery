@@ -1,0 +1,35 @@
+.view-tour {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 0; overflow: hidden; border: none; background: transparent; color: var(--ink);
+  --tour-accent: color-mix(in srgb, var(--cat-database) 76%, var(--ink));
+}
+body:has(.view-tour[open]) .stage > * { scroll-padding-block: 14px; }
+.view-tour::backdrop { background: transparent; }
+.tour-spot {
+  position: absolute; pointer-events: none; border: 2px solid var(--tour-accent);
+  border-radius: var(--radius-m); box-shadow: 0 0 0 100vmax #030916a8;
+}
+.view-tour:has(.tour-spot[hidden]) { background: #030916a8; }
+.tour-card {
+  position: absolute; width: min(348px, 100vw - 24px); max-height: calc(100dvh - 24px);
+  padding: 20px; overflow: auto; background: var(--panel); border: 1px solid var(--line-strong);
+  border-radius: var(--radius-l); box-shadow: var(--shadow-pop); word-break: keep-all;
+}
+.tour-progress, .tour-card footer { display: flex; align-items: center; gap: 8px; }
+.tour-progress { gap: 4px; color: var(--tour-accent); font-size: 12px; font-weight: 600; }
+.tour-progress span { margin-right: 6px; }
+.tour-progress i { width: 16px; height: 3px; border-radius: 3px; background: var(--line-strong); }
+.tour-progress .active { background: currentColor; }
+.tour-card h2 { margin: 12px 0 6px; font-size: var(--fs-heading); line-height: 1.4; }
+.tour-card p { margin: 0 0 20px; color: var(--ink-2); line-height: 1.65; }
+.tour-card footer { justify-content: flex-end; }
+.tour-skip { margin-right: auto; color: var(--ink-2); font-size: var(--fs-small); min-height: 32px; }
+.tour-skip:hover { color: var(--ink); text-decoration: underline; }
+.tour-card .tour-close { position: absolute; top: 10px; right: 10px; }
+@media (min-width: 981px) and (max-width: 1200px) {
+  .topbar-main .tour-trigger { width: 32px; padding: 0; justify-content: center; flex: none; }
+  .topbar-main .tour-trigger span { display: none; }
+}
+@media (max-width: 820px) {
+  body:has(.view-tour[open]) :is(.inspector, .filters-open .rail, .rail-backdrop) { visibility: hidden; }
+}

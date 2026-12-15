@@ -49,3 +49,13 @@ test('topology starts in path mode and changing the projection retains the selec
   }
   select(undefined);
 });
+
+test('the security table explains unencrypted disks before showing their identifying details', () => {
+  const instance: ResourceNode = {
+    id:'demo', nativeId:'i-demo', name:'demo-app', type:'ec2-instance', category:'compute',
+    region:graph.region, status:'healthy', props:{볼륨:'demo','연결 EBS 암호화':false,'미암호화 EBS':'vol-demo'},
+    unencryptedVolumes:[{id:'vol-demo',name:'demo-data',sizeGiB:64,device:'/dev/sdf'}],
+  };
+  const body = renderToStaticMarkup(createElement(Security,{graph:{...graph,nodes:[instance]},openPolicy:()=>{}}));
+  assert.match(body,/이 EC2에 연결된 디스크\(EBS\) 1개가 암호화되지 않았습니다\.<small>demo-data · 64 GiB · \/dev\/sdf · vol-demo<\/small>/);
+});

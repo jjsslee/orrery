@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ChevronRight, CircleHelp, Info, LocateFixed, Search, ShieldCheck, TriangleAlert, X } from 'lucide-react';
 import type { ResourceGraph, ResourceNode, WafRule } from '@orrery/shared';
 import { uiText, useLanguage } from '../i18n';
+import { SecurityEvidence } from '../components/SecurityEvidence';
 import { securityGroups, securityRows, type SecurityRow, type SecurityState } from '../model/security';
 import { useStore } from '../model/store';
 import { TYPE_META } from '../model/types';
@@ -35,7 +36,7 @@ export function Security({ graph, openPolicy }: {graph:ResourceGraph; openPolicy
   const checks = rows.filter(row => row.state !== 'observed');
   const q = query.trim().toLowerCase();
   const matched = rows.filter(row => (!group || row.group === group) && (!q ||
-    [label(row),row.node.nativeId,uiText(TYPE_META[row.node.type].label),uiText(row.group),row.summary,row.reason,
+    [label(row),row.node.nativeId,uiText(TYPE_META[row.node.type].label),uiText(row.group),row.summary,row.reason,...(row.details ?? []),
       ...(row.node.wafRules?.map(ruleText) ?? []), ...(row.policies?.map(a => a.name) ?? [])].join(' ').toLowerCase().includes(q)));
   const results = state ? matched.filter(r => r.state === state) : matched;
   const failed = graph.reports.filter(r => !r.ok && ['waf','waf-edge','edge','appsync','security','ec2','elb','s3','efs','rds','certificates','certificates-edge'].includes(r.collector));
@@ -105,7 +106,7 @@ export function Security({ graph, openPolicy }: {graph:ResourceGraph; openPolicy
             {row.node.type === 'waf-acl' && <button className="link-btn" type="button" onClick={()=>open(row)}>{uiText('WAF 정책 보기')}</button>}
             {row.policies?.map(acl => <button className="link-btn" key={acl.id} type="button" onClick={() => openPolicy(acl.id)}>{uiText('WAF 정책 보기')} · {acl.name}</button>)}
           </div>
-          <span className="sec-reason">{row.reason}</span>
+          <SecurityEvidence row={row}/>
           <State state={row.state}/>
           <button className="icon-btn" type="button" title={uiText('지도에서 보기')} aria-label={uiText`${label(row)} 지도에서 보기`} onClick={()=>locate(row.node.id)}><LocateFixed size={16}/></button>
         </div>)}

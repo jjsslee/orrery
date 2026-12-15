@@ -165,13 +165,17 @@ test('EBS on EC2 only reports an encryption gap for a confirmed false value', as
   const ctx = context(name => {
     if (name === 'DescribeInstancesCommand') return { Reservations:[{ Instances:ids.map(InstanceId=>({InstanceId})) }] };
     if (name === 'DescribeVolumesCommand') return { Volumes:ids.map((InstanceId,i)=>({
-      VolumeId:'vol-'+i, Encrypted:[true,false,undefined][i], Attachments:[{InstanceId,State:'attached'}]
+      VolumeId:'vol-'+i, Encrypted:[true,false,undefined][i], Size:32, Tags:[{Key:'Name',Value:'demo-data'}],
+      Attachments:[{InstanceId,State:'attached',Device:'/dev/sdf'}]
     })) };
     return {};
   });
   const {nodes} = await ec2Collector.run(ctx);
   assert.deepEqual(ids.map(id=>nodes.find(n=>n.nativeId===id)?.props['연결 EBS 암호화']),[true,false,null]);
   assert.equal(nodes.find(n=>n.nativeId==='some')?.props['미암호화 EBS'],'vol-1');
+  assert.deepEqual(nodes.flatMap(n=>n.unencryptedVolumes ?? []), [
+    {id:'vol-1',name:'demo-data',sizeGiB:32,device:'/dev/sdf'}
+  ]);
 });
 
 test('S3 does not interpret a partial response without an explicit false as missing protection', async () => {

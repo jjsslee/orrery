@@ -65,7 +65,8 @@
 .sec-line { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1.65fr) minmax(108px,.6fr) 34px; align-items:center; gap:14px; padding:8px 18px; border-top:1px solid var(--line); overflow-wrap:anywhere; }
 .sec-line .link-btn { display:block; padding:2px 0; }
 .sec-resource { min-width:0; }
-.sec-reason { color:var(--ink-2); font-size:var(--fs-small); }
+.sec-reason { color:var(--ink-2); font-size:var(--fs-small); line-height:1.55; }
+.sec-reason small { display:block; margin-top:3px; color:var(--ink-3); font-size:12px; }
 .sec-columns { background:var(--canvas); font-size:var(--fs-small); color:var(--ink-3); }
 .sec-line.picked,.sec-check:hover,.sec-link button:hover,.sec-resource:hover,.sec-filter button:hover,.waf-targets button:hover { background:var(--panel-2); }
 .waf-dialog { background:var(--panel); color:var(--ink); padding:0; border:1px solid var(--line-strong); border-radius:14px; width:min(900px,94vw); max-height:90vh; box-shadow:var(--shadow-pop); }

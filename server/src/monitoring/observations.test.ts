@@ -64,3 +64,13 @@ test('a completely enumerated collector confirms removal of an owner no longer l
  const next=graph('2026-10-28T01:10:00Z','complete',false);next.coverage=[{key:'collector:elb',collector:'elb',operation:'collector',state:'complete',attemptedAt:next.collectedAt}];
  assert.equal(reconcileGraph(next,old).relationshipHistory?.[0].observation?.state,'absent');
 });
+test('historical relationships do not retain attached disk details after the instance disappears', () => {
+ const first = graph('2026-10-28T01:00:00Z','complete',true);
+ first.nodes[0].type = 'ec2-instance';
+ first.nodes[0].unencryptedVolumes = [{id:'vol-demo',name:'demo-data',sizeGiB:32}];
+ const next = graph('2026-10-28T01:10:00Z','complete',false);
+ next.nodes.shift();
+ const historical = reconcileGraph(next,reconcileGraph(first)).historicalNodes!;
+ assert.equal(historical[0].id, 'a');
+ assert.equal(historical[0].unencryptedVolumes, undefined);
+});

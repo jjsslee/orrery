@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ResourceGraph, ResourceNode, ResourceEdge } from '@orrery/shared';
 import { securityRows } from './security';
+import { setLanguage } from '../i18n';
 
 const node = (type: ResourceNode['type'], id: string, props: ResourceNode['props'] = {}): ResourceNode =>
   ({ id, name:id, nativeId:id, type, region:'ap-northeast-2', category:'network', status:'healthy', props });
@@ -58,8 +59,40 @@ test('EC2 gaps identify unencrypted attached volumes, while missing live or cach
     node('ec2-instance','old',{볼륨:'demo'}),node('cloudfront','cf',{활성화:true}),alb]);
   g.collectionBudget={calls:1,maxCalls:1,timeoutMs:1,exhausted:true};
   const rows = securityRows(g);
-  assert.deepEqual(rows.filter(r=>r.state==='gap').map(r=>[r.node.id,r.reason]),[['ec2','vol-1']]);
+  assert.deepEqual(rows.filter(r=>r.state==='gap').map(r=>[r.node.id,r.details]),[['ec2',['vol-1']]]);
+  assert.match(rows[0].reason,/이 EC2에 연결된 디스크\(EBS\) 1개가 암호화되지 않았습니다/);
+  assert.match(rows.find(r=>r.node.id==='old')!.reason,/확인하지 못했습니다/);
   assert.deepEqual(rows.filter(r=>r.state==='unknown').map(r=>r.node.id),['alb','cf','old']);
+});
+test('security evidence explains affected disks, preserves original labels and separates unknown from disabled',()=>{
+  const ec2 = node('ec2-instance','demo',{볼륨:'demo','연결 EBS 암호화':false,'미암호화 EBS':'vol-a, vol-b'});
+  ec2.unencryptedVolumes = [{id:'vol-a',name:'예시 데이터',sizeGiB:64,device:'/dev/sdb'}, {id:'vol-b'}];
+  const g = graph([ec2,node('ebs-volume','idle',{암호화:false}),node('efs','unknown'),
+    node('ec2-instance','all',{볼륨:'demo','연결 EBS 암호화':true})]);
+  const row = (id:string) => securityRows(g,id)[0];
+  assert.match(row('demo').reason,/2개가 암호화되지/);
+  assert.deepEqual(row('demo').details,['예시 데이터 · 64 GiB · /dev/sdb · vol-a','vol-b']);
+  assert.match(row('idle').reason,/암호화가 꺼져/);
+  assert.match(row('unknown').reason,/확인하지 못했습니다/);
+  assert.match(row('all').reason,/모두 암호화/);
+  try {
+    setLanguage('en');
+    assert.match(row('demo').reason,/2 .*unencrypted/);
+    assert.match(row('demo').details![0],/^예시 데이터/);
+  } finally { setLanguage('ko'); }
+});
+
+test('security evidence gives context for raw trust principals, key managers and WAF scope',()=>{
+  const g = graph([node('iam-role','role',{'신뢰 주체':'demo.amazonaws.com'}),
+    node('kms-key','key',{상태:'Disabled','관리 주체':'CUSTOMER'}),acl,
+    node('security-group','sg'),node('acm-certificate','cert',{만료:'2026-12-25T00:00:00Z'})]);
+  const row = (id:string) => securityRows(g,id)[0];
+  assert.match(row('role').reason,/신뢰 정책/);
+  assert.deepEqual(row('role').details,['demo.amazonaws.com']);
+  assert.match(row('key').reason,/비활성화/);
+  assert.match(row(acl.id).reason,/차단/);
+  assert.match(row('sg').reason,/확인하지 못했습니다/);
+  assert.match(row('cert').reason,/30일/);
 });
 test('CloudFront origin paths scoped to one REST stage do not suppress a gap on another stage',()=>{
   const cdn = {...cf,props:{활성화:true,WAF:true}};

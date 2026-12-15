@@ -1,6 +1,7 @@
 import { Pipelines } from './views/Pipelines';
 import { uiText, useLanguage } from './i18n';
 import './styles/topology-guide.css';
+import './styles/view-tour.css';
 import './styles/cleanup.css';
 import { useEffect, useState } from 'react';
 import { LIVE_GRAPH_MS, LIVE_STATUS_MS } from './model/live';

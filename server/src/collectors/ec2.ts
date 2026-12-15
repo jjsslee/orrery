@@ -23,7 +23,7 @@ import { attempt, collect, errMsg, roleNameFromArn } from './util.ts';
 
 import { observeCleanup } from '../cleanup/observe.ts';
 
-interface VolumeSummary { count: number; gib: number; types: Set<string>; encrypted: number; unencrypted?: string[] }
+interface VolumeSummary { count: number; gib: number; types: Set<string>; encrypted: number; unencrypted?: ResourceNode['unencryptedVolumes'] }
 
 export function splitVolumes(volumes: Volume[]): { byInstance: Map<string, VolumeSummary>; detached: Volume[] } {
   const byInstance = new Map<string, VolumeSummary>();
@@ -40,7 +40,9 @@ export function splitVolumes(volumes: Volume[]): { byInstance: Map<string, Volum
       cur.gib += v.Size ?? 0;
       if (v.VolumeType) cur.types.add(v.VolumeType);
       if (v.Encrypted) cur.encrypted += 1;
-      if (v.Encrypted === false) cur.unencrypted?.push(v.VolumeId ?? '—');
+      if (v.Encrypted === false) cur.unencrypted?.push({
+        id: v.VolumeId, name: tagsToRecord(v.Tags)?.Name?.trim(), device: a.Device, sizeGiB: v.Size,
+      });
       byInstance.set(a.InstanceId, cur);
     }
   }
@@ -157,6 +159,7 @@ async function run(ctx: CollectorContext) {
       region: ctx.region,
       parentId: i.SubnetId ? nid('subnet', i.SubnetId) : i.VpcId ? nid('vpc', i.VpcId) : undefined,
       az: i.Placement?.AvailabilityZone,
+      unencryptedVolumes: vol?.unencrypted?.length ? vol.unencrypted : undefined,
       status,
       statusLabel,
       props: {
@@ -170,7 +173,7 @@ async function run(ctx: CollectorContext) {
         '시작 시각': iso(i.LaunchTime),
         볼륨: vol ? volumeLabel(vol) : null,
         '연결 EBS 암호화': vol?.unencrypted?.length ? false : vol && vol.encrypted === vol.count ? true : null,
-        '미암호화 EBS': vol?.unencrypted?.join(', ') || null,
+        '미암호화 EBS': vol?.unencrypted?.map(v => v.id ?? '—').join(', ') || null,
         'IAM 프로파일': profileName ?? null,
         '상태 검사': h ? `${h.system ?? '-'} / ${h.instance ?? '-'}` : null,
         아키텍처: i.Architecture ?? null,
